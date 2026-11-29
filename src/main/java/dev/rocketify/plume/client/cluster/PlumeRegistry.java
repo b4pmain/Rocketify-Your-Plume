@@ -1,6 +1,5 @@
 package dev.rocketify.plume.client.cluster;
 
-import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.style.PlumeStyle;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
@@ -16,7 +15,8 @@ import org.jetbrains.annotations.Nullable;
  * power, style and radius from the current samples, then run the {@link ClusterHook} per cluster.
  * Scratch arrays and the cluster pool grow geometrically and are reused, so a steady state allocates nothing.
  *
- * <p>Free of Minecraft types so it can be unit tested; {@link PlumeTracking} feeds it CPS thrusters.
+ * <p>Free of Minecraft types so it can be unit tested; {@link PlumeTracking} feeds it CPS thrusters and
+ * {@link PlumeRegistries} holds the client instance.
  */
 public final class PlumeRegistry {
     /** Runs for every cluster on every tick, after the optional rebuild. */
@@ -67,20 +67,6 @@ public final class PlumeRegistry {
         this.rebuildTicks = rebuildTicks;
         this.widthScale = widthScale;
         this.hook = hook;
-    }
-
-    /** The client registry, wired to {@link ClientConfig}. Created on first use. */
-    public static PlumeRegistry instance() {
-        return Holder.INSTANCE;
-    }
-
-    private static final class Holder {
-        static final PlumeRegistry INSTANCE = new PlumeRegistry(
-                () -> ClientConfig.CLUSTER_RADIUS.get(),
-                () -> ClientConfig.CLUSTER_MAX_ANGLE_DEG.get(),
-                () -> ClientConfig.CLUSTER_REBUILD_TICKS.get(),
-                () -> ClientConfig.CLUSTER_WIDTH_SCALE.get(),
-                (cluster, gameTime) -> { });
     }
 
     /** Adds a source keyed by itself. Ignored if already tracked. */
@@ -148,6 +134,7 @@ public final class PlumeRegistry {
         bySource.clear();
         for (int c = 0; c < clusterCount; c++) {
             clusters[c].reset();
+            clusters[c].resetCollision();
         }
         clusterCount = 0;
         dirty = false;
@@ -215,6 +202,7 @@ public final class PlumeRegistry {
         ensureClusterCapacity(total);
         for (int c = total; c < clusterCount; c++) {
             clusters[c].reset();
+            clusters[c].resetCollision();
         }
         clusterCount = total;
     }

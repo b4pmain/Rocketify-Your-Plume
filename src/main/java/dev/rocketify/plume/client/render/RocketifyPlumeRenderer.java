@@ -5,13 +5,14 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.client.PlumeActivity;
 import dev.rocketify.plume.client.cluster.PlumeCluster;
-import dev.rocketify.plume.client.cluster.PlumeRegistry;
+import dev.rocketify.plume.client.cluster.PlumeRegistries;
 import dev.rocketify.plume.client.cluster.PlumeSource;
 import dev.rocketify.plume.client.cluster.PlumeTracking;
 import dev.rocketify.plume.compat.IrisCompat;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.config.ServerConfig;
 import dev.rocketify.plume.math.PlumeMath;
+import dev.rocketify.plume.style.ProfileKind;
 import dev.rocketify.plume.style.StyleParams;
 import dev.rocketify.plume.style.StyleTable;
 import dev.ryanhcode.sable.Sable;
@@ -36,6 +37,10 @@ import org.joml.Vector3f;
 public final class RocketifyPlumeRenderer {
     /** Game time is wrapped to one hour before the float conversion, so sub-tick precision holds in old worlds. */
     private static final long TIME_WRAP_TICKS = 20L * 60 * 60;
+    /** Fraction of the remaining gap to the target cut closed per frame. */
+    private static final float CUT_EASE = 0.35f;
+    /** A cut closer than this to the full length draws no splash. */
+    private static final float HIT_MARGIN = 0.05f;
 
     private static final PlumeMeshBuilder BUILDER = new PlumeMeshBuilder();
     private static final PlumeShape SHAPE = new PlumeShape();
@@ -58,7 +63,7 @@ public final class RocketifyPlumeRenderer {
         if (source == null) {
             return;
         }
-        PlumeCluster cluster = PlumeRegistry.instance().clusterFor(source);
+        PlumeCluster cluster = PlumeRegistries.instance().clusterFor(source);
         if (cluster == null || cluster.leader != source) {
             return;
         }
@@ -74,10 +79,7 @@ public final class RocketifyPlumeRenderer {
         }
 
         StyleParams style = StyleTable.of(cluster.style);
-        double length = PlumeMath.lengthFor(cluster.power,
-                        ServerConfig.MIN_PLUME_LENGTH.get(), ServerConfig.MAX_PLUME_LENGTH.get())
-                * style.lengthMul()
-                * PlumeMath.clusterLengthFactor(cluster.engineEquivalent, ServerConfig.CLUSTER_LENGTH_GAIN.get());
+        double length = lengthOf(cluster);
         if (!(length > 0)) {
             return;
         }
@@ -86,8 +88,7 @@ public final class RocketifyPlumeRenderer {
         shape.style = style;
         shape.length = (float) length;
         shape.baseRadius = (float) (cluster.baseRadius * style.widthMul());
-        shape.cut = shape.length;
-        shape.hit = false;
+        applyCollision(cluster, shape);
         shape.seed = pos.hashCode();
         shape.brightness = ClientConfig.BRIGHTNESS.get().floatValue();
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
@@ -102,13 +103,59 @@ public final class RocketifyPlumeRenderer {
         try {
             // The pose origin is the leader block's corner; the centroid is in the same frame-local space.
             ms.translate(cluster.cx - pos.getX(), cluster.cy - pos.getY(), cluster.cz - pos.getZ());
-            ms.mulPose(ROTATION.rotationTo(0f, -1f, 0f, (float) cluster.ax, (float) cluster.ay, (float) cluster.az));
+            ms.mulPose(PlumeFrame.axisRotation(cluster.ax, cluster.ay, cluster.az, ROTATION));
             SINK.begin(consumer, ms.last());
             BUILDER.build(shape, lod, time, SINK);
         } finally {
             SINK.end();
             ms.popPose();
         }
+    }
+
+    /** Full plume length of a cluster before any cut: power, style and cluster size. */
+    public static double lengthOf(PlumeCluster cluster) {
+        return PlumeMath.lengthFor(cluster.power,
+                        ServerConfig.MIN_PLUME_LENGTH.get(), ServerConfig.MAX_PLUME_LENGTH.get())
+                * StyleTable.of(cluster.style).lengthMul()
+                * PlumeMath.clusterLengthFactor(cluster.engineEquivalent, ServerConfig.CLUSTER_LENGTH_GAIN.get());
+    }
+
+    /**
+     * Eases the cluster's drawn cut toward its collision target (once per frame) and fills the shape's cut, hit,
+     * normal and splash. Without a collision result the plume runs its full length.
+     */
+    private static void applyCollision(PlumeCluster cluster, PlumeShape shape) {
+        float length = shape.length;
+        shape.cut = length;
+        shape.hit = false;
+        if (!cluster.hasResult) {
+            return;
+        }
+        // Without a hit, follow the current length rather than the length at the last cast.
+        float target = cluster.hit ? cluster.cutTarget : length;
+        if (!cluster.cutInitialized) {
+            cluster.cutRendered = target;
+            cluster.cutInitialized = true;
+        } else {
+            cluster.cutRendered += (target - cluster.cutRendered) * CUT_EASE;
+        }
+        float cut = cluster.cutRendered;
+        shape.cut = cut;
+        shape.hit = cluster.hit && cut < length - HIT_MARGIN;
+        if (!shape.hit) {
+            return;
+        }
+        shape.nx = cluster.hnx;
+        shape.ny = cluster.hny;
+        shape.nz = cluster.hnz;
+        StyleParams style = shape.style;
+        double t = cut / length;
+        double profile = style.profile() == ProfileKind.DIAMOND_WAIST
+                ? PlumeMath.diamondProfile(t)
+                : PlumeMath.wideningProfile(t, style.endScale());
+        double radiusAtCut = shape.baseRadius * profile;
+        shape.splashRadius = (float) PlumeMath.splashRadius(radiusAtCut, length - cut,
+                ClientConfig.SPLASH_SPREAD.get(), ClientConfig.SPLASH_MAX_RADIUS.get());
     }
 
     /**

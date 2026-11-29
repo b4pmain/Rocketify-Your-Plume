@@ -6,7 +6,7 @@ import dev.rocketify.plume.config.ServerConfig;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Feeds CPS thrusters into {@link PlumeRegistry#instance()}, keyed by block entity identity. Kept out of the
+ * Feeds CPS thrusters into {@link PlumeRegistries#instance()}, keyed by block entity identity. Kept out of the
  * registry so the registry stays free of Minecraft types. Client thread only.
  */
 public final class PlumeTracking {
@@ -18,7 +18,7 @@ public final class PlumeTracking {
         if (!ServerConfig.OVERRIDE_CPS_PLUMES.get() || !PlumeActivity.isActive(be)) {
             return;
         }
-        PlumeRegistry registry = PlumeRegistry.instance();
+        PlumeRegistry registry = PlumeRegistries.instance();
         if (registry.sourceForKey(be) == null) {
             registry.add(be, new ThrusterPlumeSource(be));
         }
@@ -26,6 +26,6 @@ public final class PlumeTracking {
 
     @Nullable
     public static PlumeSource sourceFor(AbstractThrusterBlockEntity be) {
-        return PlumeRegistry.instance().sourceForKey(be);
+        return PlumeRegistries.instance().sourceForKey(be);
     }
 }

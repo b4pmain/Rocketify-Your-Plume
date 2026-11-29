@@ -168,10 +168,16 @@ dependencies {
 
     compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1"))
 
+    // PlumeCollisionMathTest uses Sable's Pose3d (Minecraft classes come from addModdingDependenciesTo below).
+    testImplementation "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
     testImplementation platform("org.junit:junit-bom:5.11.4")
     testImplementation "org.junit.jupiter:junit-jupiter"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
+
+// Minecraft and NeoForge classes on the unit-test classpath, so tests can load types such as Vec3 and Sable's
+// Pose3d. Tests still run as plain JUnit: the game is never bootstrapped.
+neoForge.addModdingDependenciesTo(sourceSets.test)
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()
