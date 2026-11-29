@@ -51,8 +51,14 @@ public final class PlumeMath {
         return 1 + (endScale - 1) * smoothstep(0, 1, t);
     }
 
-    /** Splash radius growing with remaining distance, clamped to [radiusAtHit, maxRadius]. */
+    /**
+     * Splash radius growing with remaining distance, clamped to [radiusAtHit, maxRadius]. A {@code maxRadius} of
+     * 0 (or less) means no splash and returns 0.
+     */
     public static double splashRadius(double radiusAtHit, double remaining, double spread, double maxRadius) {
+        if (!(maxRadius > 0)) {
+            return 0;
+        }
         return clamp(radiusAtHit + remaining * spread, radiusAtHit, maxRadius);
     }
 

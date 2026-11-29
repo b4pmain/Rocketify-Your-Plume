@@ -2,7 +2,8 @@ package dev.rocketify.plume.client.cluster;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.client.PlumeActivity;
-import dev.rocketify.plume.config.ServerConfig;
+import dev.rocketify.plume.config.SyncedServerValues;
+import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -13,9 +14,13 @@ public final class PlumeTracking {
     private PlumeTracking() {
     }
 
-    /** Called from every client thruster tick. Only active thrusters with the override on are tracked. */
+    /**
+     * Called from every client thruster tick. Only active thrusters in the client world (not Ponder scenes) with
+     * the override on are tracked.
+     */
     public static void track(AbstractThrusterBlockEntity be) {
-        if (!ServerConfig.OVERRIDE_CPS_PLUMES.get() || !PlumeActivity.isActive(be)) {
+        if (!SyncedServerValues.overrideActive() || be.getLevel() != Minecraft.getInstance().level
+                || !PlumeActivity.isActive(be)) {
             return;
         }
         PlumeRegistry registry = PlumeRegistries.instance();

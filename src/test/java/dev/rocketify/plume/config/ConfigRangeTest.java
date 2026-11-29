@@ -1,0 +1,32 @@
+package dev.rocketify.plume.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+import org.junit.jupiter.api.Test;
+
+class ConfigRangeTest {
+    private static Comparable<?> min(ModConfigSpec.ConfigValue<?> value) {
+        return value.getSpec().getRange().getMin();
+    }
+
+    private static Comparable<?> max(ModConfigSpec.ConfigValue<?> value) {
+        return value.getSpec().getRange().getMax();
+    }
+
+    @Test
+    void maxRenderDistanceCappedAtCpsViewDistance() {
+        assertEquals(256, max(ClientConfig.MAX_RENDER_DISTANCE));
+        assertEquals(256, ClientConfig.MAX_RENDER_DISTANCE.getDefault());
+    }
+
+    @Test
+    void maxRaysPerTickAllowsAtLeastOneCast() {
+        assertEquals(5, min(ClientConfig.MAX_RAYS_PER_TICK));
+    }
+
+    @Test
+    void splashMaxRadiusAllowsZero() {
+        assertEquals(0, min(ClientConfig.SPLASH_MAX_RADIUS));
+    }
+}

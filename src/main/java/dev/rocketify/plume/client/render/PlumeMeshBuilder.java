@@ -29,8 +29,10 @@ public final class PlumeMeshBuilder {
     private static final double DIAMOND_HALF_LENGTH = 0.45;
     private static final double DIAMOND_EQUATOR = 0.55;
     private static final float FRINGE_BLEND = 0.3f;
-    /** Splash alpha at radii {0, r_cut, 0.6·S, S}. */
+    /** Splash alpha at radii {0, r_cut, 0.6·S, S}, before the per-style scale. */
     private static final float[] SPLASH_ALPHA = {0.9f, 0.9f, 0.5f, 0f};
+    /** Body alpha at which the splash keeps {@link #SPLASH_ALPHA} unscaled (Plasma's body alpha). */
+    private static final float SPLASH_REFERENCE_BODY_ALPHA = 0.75f;
 
     private static final float[][] COS = new float[Lod.values().length][];
     private static final float[][] SIN = new float[Lod.values().length][];
@@ -99,7 +101,9 @@ public final class PlumeMeshBuilder {
             }
         }
         if (s.hit && s.splashRadius > 0) {
-            written += splash(lod, style.bodyArgb());
+            // Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1.
+            float splashScale = Math.min(1f, style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
+            written += splash(lod, style.bodyArgb(), splashScale * s.brightness);
         }
         shape = null;
         sink = null;
@@ -182,7 +186,7 @@ public final class PlumeMeshBuilder {
         return written;
     }
 
-    private int splash(Lod lod, int argb) {
+    private int splash(Lod lod, int argb, float alphaScale) {
         double nx = shape.nx;
         double ny = shape.ny;
         double nz = shape.nz;
@@ -222,8 +226,8 @@ public final class PlumeMeshBuilder {
         for (int band = 0; band < SPLASH_ALPHA.length - 1; band++) {
             float r0 = splashRadii[band];
             float r1 = splashRadii[band + 1];
-            int argb0 = withAlpha(argb, SPLASH_ALPHA[band] * shape.brightness);
-            int argb1 = withAlpha(argb, SPLASH_ALPHA[band + 1] * shape.brightness);
+            int argb0 = withAlpha(argb, SPLASH_ALPHA[band] * alphaScale);
+            int argb1 = withAlpha(argb, SPLASH_ALPHA[band + 1] * alphaScale);
             for (int j = 0; j < segments; j++) {
                 splashVertex(r0, j, segments, argb0, cos, sin, ax, ay, az, bx, by, bz);
                 splashVertex(r0, j + 1, segments, argb0, cos, sin, ax, ay, az, bx, by, bz);

@@ -142,6 +142,24 @@ class PlumeMeshBuilderTest {
         assertEquals(s.splashRadius, maxRadial, 1e-3, "outer splash ring reaches the splash radius");
     }
 
+    /** Inner splash alpha (radius 0 ring) for a style. */
+    private int innerSplashAlpha(PlumeStyle style) {
+        List<V> all = record(hitShape(style, 20, 6), Lod.NEAR, 0.3f).vertices;
+        int splash = 3 * Lod.NEAR.segments * 4;
+        return all.get(all.size() - splash).alpha();
+    }
+
+    @Test
+    void splashAlphaScalesWithBodyAlpha() {
+        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / 0.75): Plasma (0.75) keeps 0.9.
+        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.PLASMA));
+        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.TRADITIONAL), "capped at Plasma's alpha");
+        assertEquals(Math.round(255 * 0.9f * 0.35f / 0.75f), innerSplashAlpha(PlumeStyle.ION));
+        assertEquals(Math.round(255 * 0.9f * 0.45f / 0.75f), innerSplashAlpha(PlumeStyle.VENT));
+        assertTrue(innerSplashAlpha(PlumeStyle.ION) < innerSplashAlpha(PlumeStyle.PLASMA));
+        assertTrue(innerSplashAlpha(PlumeStyle.VENT) < innerSplashAlpha(PlumeStyle.PLASMA));
+    }
+
     @Test
     void farHasNoSheathOrDiamonds() {
         Recorder r = record(shape(PlumeStyle.PLASMA, 20, 20), Lod.FAR, 0.4f);

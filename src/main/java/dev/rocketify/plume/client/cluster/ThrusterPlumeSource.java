@@ -3,7 +3,7 @@ package dev.rocketify.plume.client.cluster;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.ThrusterPower;
 import dev.rocketify.plume.client.PlumeActivity;
-import dev.rocketify.plume.config.ServerConfig;
+import dev.rocketify.plume.config.SyncedServerValues;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.ThrusterStyles;
 import dev.ryanhcode.sable.Sable;
@@ -59,7 +59,7 @@ public final class ThrusterPlumeSource implements PlumeSource {
 
     @Override
     public boolean active() {
-        return ServerConfig.OVERRIDE_CPS_PLUMES.get() && PlumeActivity.isActive(be);
+        return SyncedServerValues.overrideActive() && PlumeActivity.isActive(be);
     }
 
     @Override

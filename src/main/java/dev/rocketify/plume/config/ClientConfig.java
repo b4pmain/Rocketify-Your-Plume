@@ -29,8 +29,9 @@ public final class ClientConfig {
                 .comment("Render type used for plume geometry: BEACON, EYES or LIGHTNING.")
                 .defineEnum("renderMode", RenderMode.BEACON);
         MAX_RENDER_DISTANCE = b
-                .comment("Maximum distance, in blocks, at which plumes are rendered.")
-                .defineInRange("maxRenderDistance", 256, 16, 1024);
+                .comment("Maximum distance, in blocks, at which plumes are rendered. Capped at 256, the CPS thruster",
+                        "renderers' view distance: block entities farther away are not rendered at all.")
+                .defineInRange("maxRenderDistance", 256, 16, 256);
         LOD_NEAR = b
                 .comment("Level-of-detail near threshold, in blocks. Closer than this uses full detail.")
                 .defineInRange("lodNear", 48, 8, 512);
@@ -44,7 +45,8 @@ public final class ClientConfig {
                 .comment("Global alpha/colour multiplier for plumes.")
                 .defineInRange("brightness", 1.0, 0.0, 4.0);
         CLUSTER_RADIUS = b
-                .comment("Thrusters whose nozzles are within this many blocks can merge into one cluster plume.")
+                .comment("Merge radius as a multiplier on thruster width: thrusters whose nozzles are within",
+                        "clusterRadius x width blocks of each other can merge into one cluster plume.")
                 .defineInRange("clusterRadius", 1.0, 0.25, 8.0);
         CLUSTER_MAX_ANGLE_DEG = b
                 .comment("Maximum angle, in degrees, between thruster directions for them to cluster.")
@@ -59,13 +61,14 @@ public final class ClientConfig {
                 .comment("Collision ray casts per second for each plume. 0 disables plume collision.")
                 .defineInRange("collisionRaysPerSecond", 5, 0, 20);
         MAX_RAYS_PER_TICK = b
-                .comment("Global budget of collision rays cast per tick across all plumes.")
-                .defineInRange("maxRaysPerTick", 256, 0, 4096);
+                .comment("Global budget of collision rays cast per tick across all plumes. Each collision refresh casts",
+                        "5 rays, so the minimum is 5. Use collisionRaysPerSecond = 0 to disable collision.")
+                .defineInRange("maxRaysPerTick", 256, 5, 4096);
         SPLASH_SPREAD = b
                 .comment("How strongly a plume spreads out when it hits a surface.")
                 .defineInRange("splashSpread", 0.35, 0.0, 2.0);
         SPLASH_MAX_RADIUS = b
-                .comment("Maximum radius, in blocks, of the splash where a plume hits a surface.")
+                .comment("Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash.")
                 .defineInRange("splashMaxRadius", 12, 0, 64);
         SPEC = b.build();
     }

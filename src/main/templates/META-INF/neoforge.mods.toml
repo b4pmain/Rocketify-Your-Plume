@@ -52,20 +52,20 @@ config="${mod_id}.mixins.json"
 [[dependencies.${mod_id}]]
     modId="iris"
     type="optional"
-    versionRange="[1.8.0,)"
-    ordering="AFTER"
+    versionRange="*"
+    ordering="NONE"
     side="CLIENT"
 
 [[dependencies.${mod_id}]]
     modId="sodium"
     type="optional"
-    versionRange="[0.6.0,)"
-    ordering="AFTER"
+    versionRange="*"
+    ordering="NONE"
     side="CLIENT"
 
 [[dependencies.${mod_id}]]
     modId="newtonthree"
     type="optional"
-    versionRange="[0.1.0,)"
-    ordering="AFTER"
+    versionRange="*"
+    ordering="NONE"
     side="BOTH"

@@ -10,7 +10,7 @@ import dev.rocketify.plume.client.cluster.PlumeSource;
 import dev.rocketify.plume.client.cluster.PlumeTracking;
 import dev.rocketify.plume.compat.IrisCompat;
 import dev.rocketify.plume.config.ClientConfig;
-import dev.rocketify.plume.config.ServerConfig;
+import dev.rocketify.plume.config.SyncedServerValues;
 import dev.rocketify.plume.math.PlumeMath;
 import dev.rocketify.plume.style.ProfileKind;
 import dev.rocketify.plume.style.StyleParams;
@@ -115,9 +115,9 @@ public final class RocketifyPlumeRenderer {
     /** Full plume length of a cluster before any cut: power, style and cluster size. */
     public static double lengthOf(PlumeCluster cluster) {
         return PlumeMath.lengthFor(cluster.power,
-                        ServerConfig.MIN_PLUME_LENGTH.get(), ServerConfig.MAX_PLUME_LENGTH.get())
+                        SyncedServerValues.minPlumeLength(), SyncedServerValues.maxPlumeLength())
                 * StyleTable.of(cluster.style).lengthMul()
-                * PlumeMath.clusterLengthFactor(cluster.engineEquivalent, ServerConfig.CLUSTER_LENGTH_GAIN.get());
+                * PlumeMath.clusterLengthFactor(cluster.engineEquivalent, SyncedServerValues.clusterLengthGain());
     }
 
     /**

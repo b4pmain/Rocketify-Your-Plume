@@ -2,7 +2,10 @@ package dev.rocketify.plume.config;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** Server config, synced to clients. */
+/**
+ * Server config. NeoForge syncs it to clients at login; later reloads reach clients through
+ * {@link SyncedServerValues}. Client code reads these values through that class, never directly.
+ */
 public final class ServerConfig {
     public static final ModConfigSpec SPEC;
 
@@ -23,7 +26,9 @@ public final class ServerConfig {
                 .comment("Plume length in blocks at redstone level 15. If min > max, they are swapped when read.")
                 .defineInRange("maxPlumeLength", 20.0, 1.0, 200.0);
         CLUSTER_LENGTH_GAIN = b
-                .comment("Extra plume length per additional thruster merged into a cluster (0.15 = +15%).")
+                .comment("Extra plume length per doubling of engine-equivalents: length x (1 + gain x log2(N)), where N",
+                        "counts the thrusters merged into a cluster, each multiblock thruster as width^2 engines (so a",
+                        "lone 2x2 thruster is N = 4). 0.15 = +15% per doubling.")
                 .defineInRange("clusterLengthGain", 0.15, 0.0, 2.0);
         SPEC = b.build();
     }

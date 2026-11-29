@@ -18,6 +18,7 @@ class PlumeMathTest {
     @Test void profileEndpoints()     { assertEquals(1, PlumeMath.diamondProfile(0), 1e-9); assertEquals(2, PlumeMath.diamondProfile(1.0/3), 1e-9); assertEquals(1, PlumeMath.diamondProfile(1), 1e-9); }
     @Test void wideningEnds()         { assertEquals(1, PlumeMath.wideningProfile(0, 2), 1e-9); assertEquals(2, PlumeMath.wideningProfile(1, 2), 1e-9); }
     @Test void splashClamped()        { assertEquals(12, PlumeMath.splashRadius(0.8, 100, 0.35, 12), 1e-9); assertEquals(0.8 + 3.5, PlumeMath.splashRadius(0.8, 10, 0.35, 12), 1e-9); }
+    @Test void splashZeroMaxMeansNoSplash() { assertEquals(0, PlumeMath.splashRadius(0.8, 10, 0.35, 0), 1e-9); assertEquals(0, PlumeMath.splashRadius(0.8, 10, 0.35, -1), 1e-9); }
     @Test void diamondsMonotonicAndCapped() {
         double[] t = new double[16], s = new double[16];
         int n = PlumeMath.diamonds(20, 0.4, 8, t, s);

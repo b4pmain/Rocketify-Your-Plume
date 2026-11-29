@@ -162,9 +162,10 @@ dependencies {
     localRuntime "thedarkcolour:kotlinforforge-neoforge:5.9.0"
     localRuntime "curse.maven:forge-config-api-port-547434:7213611"
 
-    // Iris/Sodium API for compile; actual jars for dev-client runtime
-    compileOnly fileTree(dir: 'libs/compile', include: '*.jar')
-    localRuntime fileTree(dir: 'libs/runtime', include: '*.jar')
+    // Iris (IrisApi, for the shadow-pass check) and Sodium, compile only. Not on the dev-client runtime: running
+    // them in the dev client crashes, so shader testing happens in a modpack.
+    compileOnly "maven.modrinth:iris:${iris_version}"
+    compileOnly "maven.modrinth:sodium:${sodium_version}"
 
     compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1"))
 

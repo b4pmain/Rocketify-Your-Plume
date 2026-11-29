@@ -31,33 +31,33 @@ To change the style, use the "Rocketify Plume" item (`rocketify_plume:rocketify_
 
 ## Configuration
 
-Server config: `rocketify_plume-server.toml` (synced to clients).
+Server config: `rocketify_plume-server.toml`. Clients get these values at login, and again whenever the server reloads the file (for example after editing it while the server runs), so toggling the override takes effect without relogging.
 
 | Key | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `overrideCpsPlumes` | true | | Master switch. Off means stock Create Propulsion plumes. |
 | `minPlumeLength` | 4.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 1. |
 | `maxPlumeLength` | 20.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15. If min > max, they are swapped when read. |
-| `clusterLengthGain` | 0.15 | 0.0 - 2.0 | Extra plume length per additional thruster merged into a cluster (0.15 = +15%). |
+| `clusterLengthGain` | 0.15 | 0.0 - 2.0 | Extra plume length per doubling of engine-equivalents: length x (1 + gain x log2 N). N counts the thrusters in a cluster, each multiblock thruster as width² engines, so a lone 2x2 thruster has N = 4. 0.15 = +15% per doubling. |
 
 Client config: `rocketify_plume-client.toml`.
 
 | Key | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `renderMode` | BEACON | BEACON, EYES, LIGHTNING | Render type used for plume geometry. |
-| `maxRenderDistance` | 256 | 16 - 1024 | Maximum distance, in blocks, at which plumes are rendered. |
+| `maxRenderDistance` | 256 | 16 - 256 | Maximum distance, in blocks, at which plumes are rendered. Capped at 256, the CPS thruster renderers' view distance. |
 | `lodNear` | 48 | 8 - 512 | Level-of-detail near threshold, in blocks. Closer than this uses full detail. |
 | `lodFar` | 128 | 16 - 1024 | Level-of-detail far threshold, in blocks. Beyond this uses the lowest detail. |
 | `maxDiamonds` | 8 | 0 - 32 | Maximum number of shock diamonds drawn per plume. |
 | `brightness` | 1.0 | 0.0 - 4.0 | Global alpha/colour multiplier for plumes. |
-| `clusterRadius` | 1.0 | 0.25 - 8.0 | Thrusters whose nozzles are within this many blocks can merge into one cluster plume. |
+| `clusterRadius` | 1.0 | 0.25 - 8.0 | Merge radius as a multiplier on thruster width: nozzles within clusterRadius x width blocks of each other can merge into one cluster plume. |
 | `clusterMaxAngleDeg` | 10.0 | 0.0 - 90.0 | Maximum angle, in degrees, between thruster directions for them to cluster. |
 | `clusterWidthScale` | 1.0 | 0.1 - 4.0 | Scale applied to the width of a clustered plume. |
 | `clusterRebuildTicks` | 10 | 1 - 100 | How often, in ticks, clusters are rebuilt. |
 | `collisionRaysPerSecond` | 5 | 0 - 20 | Collision ray casts per second for each plume. 0 disables plume collision. |
-| `maxRaysPerTick` | 256 | 0 - 4096 | Global budget of collision rays cast per tick across all plumes. |
+| `maxRaysPerTick` | 256 | 5 - 4096 | Global budget of collision rays cast per tick across all plumes. Each collision refresh casts 5 rays, hence the minimum. Use `collisionRaysPerSecond = 0` to turn collision off. |
 | `splashSpread` | 0.35 | 0.0 - 2.0 | How strongly a plume spreads out when it hits a surface. |
-| `splashMaxRadius` | 12 | 0 - 64 | Maximum radius, in blocks, of the splash where a plume hits a surface. |
+| `splashMaxRadius` | 12 | 0 - 64 | Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash. |
 
 If shaders show the plume wrongly, try another `renderMode`. Which one looks best under a given shaderpack has to be checked in game.
 
@@ -75,7 +75,7 @@ NewtonThree has a config option `scaleConeWithPlume` (default `false`). When it 
 - Create Propulsion: Simulated (CPS) 1.1.5 or newer
 - Sable 2.0.6 or newer
 - Create 6.0.6 or newer
-- Optional: Iris, Sodium (for shaderpacks), NewtonThree
+- Optional, any version: Iris, Sodium (for shaderpacks), NewtonThree. Tested against Iris 1.8.14-beta.1 and Sodium 0.8.12; NewtonThree cone scaling needs a build with `scaleConeWithPlume`.
 
 ## Building
 
@@ -85,13 +85,13 @@ NewtonThree has a config option `scaleConeWithPlume` (default `false`). When it 
 
 The jar is `build/libs/rocketify-plume-0.1.0.jar`. Java 21 is required.
 
-Dev client note: `libs/runtime` is intentionally empty. Running Iris and Sodium in the dev client crashes (Sodium classes are not found at runtime), so shader testing happens in the modpack instead. The Iris and Sodium jars in `libs/compile` are used for compilation only.
+Iris and Sodium come from the Modrinth maven as compile-only dependencies; no third-party jars are kept in the repository. They are not on the dev-client runtime: running Iris and Sodium in the dev client crashes (Sodium classes are not found at runtime), so shader testing happens in the modpack instead.
 
 ## Known limitations
 
 - Clustering across different Sable sublevels is not supported yet. Only thrusters on the same sublevel (or all static thrusters) merge.
 - Plume collision uses client raycasts (`level.clip`) against the world. Whether these rays also hit blocks on other Sable sublevels (a ship flying through a plume) is unverified; it still has to be checked in game.
-- Collision results refresh a few times per second per plume (`collisionRaysPerSecond`, shared `maxRaysPerTick` budget), so a fast-moving plume can lag its surface by a few ticks. A budget below 5 rays per tick disables collision, since each refresh casts 5 rays.
+- Collision results refresh a few times per second per plume (`collisionRaysPerSecond`, shared `maxRaysPerTick` budget), so a fast-moving plume can lag its surface by a few ticks.
 - The NewtonThree cone ignores clustering and collision. It follows the single thruster only.
 - Thruster dyes, fluid tints and CPS particle types are ignored. Only the Rocketify style sets the colour.
 - The in-game checks under Iris with Solas and the frame-rate check with about 30 engines had not been done when this README was written. See `docs/superpowers/release-checklist-0.1.0.md`.
