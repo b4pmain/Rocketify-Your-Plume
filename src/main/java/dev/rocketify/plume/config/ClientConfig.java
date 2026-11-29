@@ -1,0 +1,75 @@
+package dev.rocketify.plume.config;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/** Client-only rendering, clustering and collision settings. */
+public final class ClientConfig {
+    public enum RenderMode { BEACON, EYES, LIGHTNING }
+
+    public static final ModConfigSpec SPEC;
+
+    public static final ModConfigSpec.EnumValue<RenderMode> RENDER_MODE;
+    public static final ModConfigSpec.IntValue MAX_RENDER_DISTANCE;
+    public static final ModConfigSpec.IntValue LOD_NEAR;
+    public static final ModConfigSpec.IntValue LOD_FAR;
+    public static final ModConfigSpec.IntValue MAX_DIAMONDS;
+    public static final ModConfigSpec.DoubleValue BRIGHTNESS;
+    public static final ModConfigSpec.DoubleValue CLUSTER_RADIUS;
+    public static final ModConfigSpec.DoubleValue CLUSTER_MAX_ANGLE_DEG;
+    public static final ModConfigSpec.DoubleValue CLUSTER_WIDTH_SCALE;
+    public static final ModConfigSpec.IntValue CLUSTER_REBUILD_TICKS;
+    public static final ModConfigSpec.IntValue COLLISION_RAYS_PER_SECOND;
+    public static final ModConfigSpec.IntValue MAX_RAYS_PER_TICK;
+    public static final ModConfigSpec.DoubleValue SPLASH_SPREAD;
+    public static final ModConfigSpec.IntValue SPLASH_MAX_RADIUS;
+
+    static {
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
+        RENDER_MODE = b
+                .comment("Render type used for plume geometry: BEACON, EYES or LIGHTNING.")
+                .defineEnum("renderMode", RenderMode.BEACON);
+        MAX_RENDER_DISTANCE = b
+                .comment("Maximum distance, in blocks, at which plumes are rendered.")
+                .defineInRange("maxRenderDistance", 256, 16, 1024);
+        LOD_NEAR = b
+                .comment("Level-of-detail near threshold, in blocks. Closer than this uses full detail.")
+                .defineInRange("lodNear", 48, 8, 512);
+        LOD_FAR = b
+                .comment("Level-of-detail far threshold, in blocks. Beyond this uses the lowest detail.")
+                .defineInRange("lodFar", 128, 16, 1024);
+        MAX_DIAMONDS = b
+                .comment("Maximum number of shock diamonds drawn per plume.")
+                .defineInRange("maxDiamonds", 8, 0, 32);
+        BRIGHTNESS = b
+                .comment("Global alpha/colour multiplier for plumes.")
+                .defineInRange("brightness", 1.0, 0.0, 4.0);
+        CLUSTER_RADIUS = b
+                .comment("Thrusters whose nozzles are within this many blocks can merge into one cluster plume.")
+                .defineInRange("clusterRadius", 1.0, 0.25, 8.0);
+        CLUSTER_MAX_ANGLE_DEG = b
+                .comment("Maximum angle, in degrees, between thruster directions for them to cluster.")
+                .defineInRange("clusterMaxAngleDeg", 10.0, 0.0, 90.0);
+        CLUSTER_WIDTH_SCALE = b
+                .comment("Scale applied to the width of a clustered plume.")
+                .defineInRange("clusterWidthScale", 1.0, 0.1, 4.0);
+        CLUSTER_REBUILD_TICKS = b
+                .comment("How often, in ticks, clusters are rebuilt.")
+                .defineInRange("clusterRebuildTicks", 10, 1, 100);
+        COLLISION_RAYS_PER_SECOND = b
+                .comment("Collision ray casts per second for each plume. 0 disables plume collision.")
+                .defineInRange("collisionRaysPerSecond", 5, 0, 20);
+        MAX_RAYS_PER_TICK = b
+                .comment("Global budget of collision rays cast per tick across all plumes.")
+                .defineInRange("maxRaysPerTick", 256, 0, 4096);
+        SPLASH_SPREAD = b
+                .comment("How strongly a plume spreads out when it hits a surface.")
+                .defineInRange("splashSpread", 0.35, 0.0, 2.0);
+        SPLASH_MAX_RADIUS = b
+                .comment("Maximum radius, in blocks, of the splash where a plume hits a surface.")
+                .defineInRange("splashMaxRadius", 12, 0, 64);
+        SPEC = b.build();
+    }
+
+    private ClientConfig() {
+    }
+}
