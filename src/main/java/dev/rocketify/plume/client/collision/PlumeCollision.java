@@ -54,10 +54,8 @@ public final class PlumeCollision {
 
     /** Registry hook: refreshes the cluster's collision result when its cast is due and the budget allows. */
     public static void update(PlumeCluster c, long gameTime) {
-        if (c.leader != c.collisionLeader) {
-            c.resetCollision();
-            c.collisionLeader = c.leader;
-        }
+        // A new leader drops the old result and requests an immediate (budget-permitting) cast.
+        c.syncCollisionLeader();
         int interval = RayBudget.intervalFor(ClientConfig.COLLISION_RAYS_PER_SECOND.get());
         if (interval < 0) {
             c.hit = false;
@@ -66,11 +64,8 @@ public final class PlumeCollision {
             c.rayPending = false;
             return;
         }
-        // A paused game repeats the same game time: never cast twice for one tick.
-        if (gameTime == c.lastRayTime) {
-            return;
-        }
-        if (!c.rayPending && !RayBudget.isDue(gameTime, RayBudget.phase(c.leader.sortKey()), interval)) {
+        if (!RayBudget.shouldCast(c.rayPending, gameTime, c.lastRayTime, RayBudget.phase(c.leader.sortKey()),
+                interval)) {
             return;
         }
         if (!(c.leader instanceof ThrusterPlumeSource source)) {
@@ -81,7 +76,8 @@ public final class PlumeCollision {
         Level level = be.getLevel();
         double length = RocketifyPlumeRenderer.lengthOf(c);
         if (level == null || !(length > 0)) {
-            c.rayPending = false;
+            // Nothing to cast yet; a cluster still without a result keeps its request for when the plume appears.
+            c.rayPending = !c.hasResult;
             return;
         }
         if (!RayBudget.INSTANCE.tryConsume(RAYS)) {

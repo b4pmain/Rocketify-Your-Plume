@@ -60,4 +60,25 @@ class RayBudgetTest {
         assertTrue(RayBudget.phase(Long.MIN_VALUE) >= 0);
         assertTrue(RayBudget.phase(Long.MAX_VALUE) >= 0);
     }
+
+    @Test
+    void shouldCastWhenPendingEvenIfNotDue() {
+        int interval = 4;
+        int phase = 0;
+        long notDue = 1;
+        assertFalse(RayBudget.isDue(notDue, phase, interval));
+        assertFalse(RayBudget.shouldCast(false, notDue, Long.MIN_VALUE, phase, interval));
+        assertTrue(RayBudget.shouldCast(true, notDue, Long.MIN_VALUE, phase, interval));
+    }
+
+    @Test
+    void shouldCastWhenDue() {
+        assertTrue(RayBudget.shouldCast(false, 8, Long.MIN_VALUE, 0, 4));
+    }
+
+    @Test
+    void shouldCastNeverTwiceForOneGameTime() {
+        assertFalse(RayBudget.shouldCast(true, 8, 8, 0, 4));
+        assertFalse(RayBudget.shouldCast(false, 8, 8, 0, 4));
+    }
 }

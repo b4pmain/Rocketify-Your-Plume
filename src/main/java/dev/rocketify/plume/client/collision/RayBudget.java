@@ -31,6 +31,14 @@ public final class RayBudget {
         return Math.floorMod(gameTime + phase, (long) Math.max(1, interval)) == 0;
     }
 
+    /**
+     * Whether a cluster casts this tick: never twice for one game time (a paused game repeats it), otherwise
+     * when a cast is pending (refused by the budget, or requested by a reset) or its phase is due.
+     */
+    public static boolean shouldCast(boolean pending, long gameTime, long lastRayTime, int phase, int interval) {
+        return gameTime != lastRayTime && (pending || isDue(gameTime, phase, interval));
+    }
+
     /** Ticks between casts for a rays-per-second setting, or -1 when collision is disabled. */
     public static int intervalFor(int raysPerSecond) {
         return raysPerSecond <= 0 ? -1 : Math.max(1, Math.round(20f / raysPerSecond));

@@ -64,6 +64,23 @@ public final class PlumeCluster {
         collisionLeader = null;
     }
 
+    /**
+     * Binds the collision state to the current leader. When the leader changed (a new group in this pooled
+     * slot, or a new lowest-key member), the old result is dropped and a cast is requested at once, so the
+     * plume is re-cut on the next tick the ray budget allows instead of waiting for its phase.
+     *
+     * @return true if the state was reset
+     */
+    public boolean syncCollisionLeader() {
+        if (leader == collisionLeader) {
+            return false;
+        }
+        resetCollision();
+        collisionLeader = leader;
+        rayPending = true;
+        return true;
+    }
+
     /** Clears the per-tick aggregates; the collision state is kept. */
     void reset() {
         leader = null;
