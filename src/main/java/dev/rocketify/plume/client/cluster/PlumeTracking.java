@@ -1,0 +1,31 @@
+package dev.rocketify.plume.client.cluster;
+
+import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
+import dev.rocketify.plume.client.PlumeActivity;
+import dev.rocketify.plume.config.ServerConfig;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Feeds CPS thrusters into {@link PlumeRegistry#instance()}, keyed by block entity identity. Kept out of the
+ * registry so the registry stays free of Minecraft types. Client thread only.
+ */
+public final class PlumeTracking {
+    private PlumeTracking() {
+    }
+
+    /** Called from every client thruster tick. Only active thrusters with the override on are tracked. */
+    public static void track(AbstractThrusterBlockEntity be) {
+        if (!ServerConfig.OVERRIDE_CPS_PLUMES.get() || !PlumeActivity.isActive(be)) {
+            return;
+        }
+        PlumeRegistry registry = PlumeRegistry.instance();
+        if (registry.sourceForKey(be) == null) {
+            registry.add(be, new ThrusterPlumeSource(be));
+        }
+    }
+
+    @Nullable
+    public static PlumeSource sourceFor(AbstractThrusterBlockEntity be) {
+        return PlumeRegistry.instance().sourceForKey(be);
+    }
+}

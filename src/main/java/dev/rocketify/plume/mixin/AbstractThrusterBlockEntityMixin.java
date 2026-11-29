@@ -1,6 +1,7 @@
 package dev.rocketify.plume.mixin;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
+import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.RocketifyStyleHolder;
 import dev.rocketify.plume.config.ServerConfig;
@@ -16,7 +17,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Stores the chosen plume style on every CPS thruster and persists it in saves and client sync. */
+/**
+ * Stores the chosen plume style on every CPS thruster and persists it in saves and client sync; suppresses CPS
+ * particles behind the override; forwards client ticks to {@link RocketifyPlume#clientThrusterTick}.
+ */
 @Mixin(value = AbstractThrusterBlockEntity.class, remap = false)
 public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyleHolder {
     @Unique
@@ -49,6 +53,19 @@ public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyle
     private void rocketify$readStyle(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket,
                                      CallbackInfo ci) {
         rocketify$style = compound.contains(ROCKETIFY$KEY) ? compound.getByte(ROCKETIFY$KEY) : -1;
+    }
+
+    /**
+     * Hands every client-side thruster tick to the client plume tracker. RETURN rather than TAIL: on the client,
+     * CPS {@code tick()} returns early right after its sound hook, so its final return is server-only.
+     */
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void rocketify$clientTick(CallbackInfo ci) {
+        AbstractThrusterBlockEntity self = (AbstractThrusterBlockEntity) (Object) this;
+        Level level = self.getLevel();
+        if (level != null && level.isClientSide() && !self.isRemoved()) {
+            RocketifyPlume.clientThrusterTick.accept(self);
+        }
     }
 
     @Inject(method = "emitResolvedParticles", at = @At("HEAD"), cancellable = true)
