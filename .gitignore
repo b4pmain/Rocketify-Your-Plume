@@ -41,3 +41,6 @@ repo/
 
 # SDD workspace
 .superpowers/
+
+# Stray log output from dev runs
+/logs/
