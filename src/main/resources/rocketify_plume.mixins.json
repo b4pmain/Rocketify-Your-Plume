@@ -2,7 +2,10 @@
   "required": true,
   "package": "dev.rocketify.plume.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
+  "mixins": [
+    "AbstractThrusterBlockEntityMixin",
+    "ThrusterControllerAccessor"
+  ],
   "client": [],
   "injectors": {
     "defaultRequire": 1
