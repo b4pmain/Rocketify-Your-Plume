@@ -6,7 +6,10 @@
     "AbstractThrusterBlockEntityMixin",
     "ThrusterControllerAccessor"
   ],
-  "client": [],
+  "client": [
+    "client.ThrusterPlumeRendererMixin",
+    "client.SafeBlockEntityRendererMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

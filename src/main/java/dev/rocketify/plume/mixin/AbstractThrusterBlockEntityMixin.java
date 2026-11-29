@@ -3,8 +3,12 @@ package dev.rocketify.plume.mixin;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.RocketifyStyleHolder;
+import dev.rocketify.plume.config.ServerConfig;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -45,5 +49,12 @@ public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyle
     private void rocketify$readStyle(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket,
                                      CallbackInfo ci) {
         rocketify$style = compound.contains(ROCKETIFY$KEY) ? compound.getByte(ROCKETIFY$KEY) : -1;
+    }
+
+    @Inject(method = "emitResolvedParticles", at = @At("HEAD"), cancellable = true)
+    private void rocketify$suppressParticles(Level level, BlockPos pos, BlockState state, CallbackInfo ci) {
+        if (ServerConfig.OVERRIDE_CPS_PLUMES.get()) {
+            ci.cancel();
+        }
     }
 }
