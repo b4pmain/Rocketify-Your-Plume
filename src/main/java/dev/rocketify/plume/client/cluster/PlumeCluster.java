@@ -49,6 +49,13 @@ public final class PlumeCluster {
     public PlumeStyle style;
     /** Mean member fade: 1 when every member is active, falling toward 0 as members fade out. */
     public float fade;
+    /**
+     * World-space bend target, set every tick: opposite the centroid's velocity component perpendicular to the
+     * axis, with length {@code PlumeMath.bendStrength} (0 to 1). Zero when slow, axial, fresh or teleporting.
+     */
+    public double bendTx;
+    public double bendTy;
+    public double bendTz;
 
     // Drawn state, eased per frame by the renderer. Not cleared by reset(): the registry carries it across
     // rebuilds (see PlumeRegistry), so a cluster that keeps its leader keeps it.
@@ -58,6 +65,10 @@ public final class PlumeCluster {
     public float drawnBrightness;
     /** {@code System.nanoTime()} of the last frame that eased the drawn values; 0 before the first. */
     public long lastFrameNanos;
+    /** World-space bend being drawn; eased toward {@link #bendTx}..{@link #bendTz} by the renderer. */
+    public float bendX;
+    public float bendY;
+    public float bendZ;
 
     // Collision state, kept across ticks.
     /** Distance from the centroid to the nearest hit, or the full length when nothing was hit. */
@@ -129,6 +140,9 @@ public final class PlumeCluster {
         drawnLength = 0;
         drawnBrightness = 0;
         lastFrameNanos = 0;
+        bendX = 0;
+        bendY = 0;
+        bendZ = 0;
     }
 
     /** Clears the per-tick aggregates; the collision and drawn state are kept. */
@@ -147,6 +161,7 @@ public final class PlumeCluster {
         reach = 0;
         power = 0;
         fade = 0;
+        bendTx = bendTy = bendTz = 0;
         style = null;
     }
 }

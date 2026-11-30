@@ -37,6 +37,9 @@ public final class PlumeRegistry {
     private static final double RADIUS_PER_WIDTH = 0.4;
     private static final PlumeStyle[] STYLES = PlumeStyle.values();
     private static final int INITIAL_CAPACITY = 16;
+    private static final double TICKS_PER_SECOND = 20;
+    /** Centroid speed above which a jump is a teleport, not motion, in m/s. */
+    private static final double MAX_BEND_SPEED = 1000;
 
     private final DoubleSupplier clusterRadius;
     private final DoubleSupplier maxAngleDeg;
@@ -67,6 +70,9 @@ public final class PlumeRegistry {
     private float[] oldLength = new float[INITIAL_CAPACITY];
     private float[] oldBrightness = new float[INITIAL_CAPACITY];
     private long[] oldNanos = new long[INITIAL_CAPACITY];
+    private float[] oldBendX = new float[INITIAL_CAPACITY];
+    private float[] oldBendY = new float[INITIAL_CAPACITY];
+    private float[] oldBendZ = new float[INITIAL_CAPACITY];
     private int[] leaderEntry = new int[INITIAL_CAPACITY];
     private int[] anyEntry = new int[INITIAL_CAPACITY];
 
@@ -211,6 +217,9 @@ public final class PlumeRegistry {
                 oldLength[i] = clusters[old].drawnLength;
                 oldBrightness[i] = clusters[old].drawnBrightness;
                 oldNanos[i] = clusters[old].lastFrameNanos;
+                oldBendX[i] = clusters[old].bendX;
+                oldBendY[i] = clusters[old].bendY;
+                oldBendZ[i] = clusters[old].bendZ;
             }
             entry.clusterIndex = clusterIds[i];
         }
@@ -226,7 +235,7 @@ public final class PlumeRegistry {
     }
 
     /**
-     * Gives each new cluster the drawn length and brightness of the previous cluster that held its leader; when
+     * Gives each new cluster the drawn length, brightness and bend of the previous cluster that held its leader; when
      * the leader was not clustered before, of the previous cluster of its first member that was. A cluster of
      * entirely new sources starts at zero and grows in.
      */
@@ -248,6 +257,9 @@ public final class PlumeRegistry {
                 clusters[c].drawnLength = oldLength[from];
                 clusters[c].drawnBrightness = oldBrightness[from];
                 clusters[c].lastFrameNanos = oldNanos[from];
+                clusters[c].bendX = oldBendX[from];
+                clusters[c].bendY = oldBendY[from];
+                clusters[c].bendZ = oldBendZ[from];
             } else {
                 clusters[c].resetDrawn();
             }
@@ -327,6 +339,7 @@ public final class PlumeRegistry {
             c.fade /= count;
             c.power = (float) (powerSum[ci] / count);
             c.style = mostCommonStyle(ci, c.leader.style());
+            computeBendTarget(c);
         }
 
         for (int i = 0; i < size; i++) {
@@ -351,6 +364,34 @@ public final class PlumeRegistry {
             c.baseRadius = c.count == 1 ? leaderRadius : (Math.sqrt(maxPerpSqr[ci]) + leaderRadius) * scale;
             c.reach = leaderOffset(c) + plumeLength(c);
         }
+    }
+
+    /**
+     * Sets the bend target from the centroid's velocity ({@code (c - prevC) * 20}): opposite its component
+     * perpendicular to the axis, with the strength for that speed. The previous centroid is averaged over the
+     * current members, so members joining or leaving do not read as motion. Teleports (above
+     * {@link #MAX_BEND_SPEED}) and non-finite values leave the target at zero.
+     */
+    private static void computeBendTarget(PlumeCluster c) {
+        double vx = (c.cx - c.prevCx) * TICKS_PER_SECOND;
+        double vy = (c.cy - c.prevCy) * TICKS_PER_SECOND;
+        double vz = (c.cz - c.prevCz) * TICKS_PER_SECOND;
+        double speedSqr = vx * vx + vy * vy + vz * vz;
+        if (!(speedSqr <= MAX_BEND_SPEED * MAX_BEND_SPEED)) {
+            return;
+        }
+        double along = vx * c.ax + vy * c.ay + vz * c.az;
+        double px = vx - along * c.ax;
+        double py = vy - along * c.ay;
+        double pz = vz - along * c.az;
+        double perp = Math.sqrt(px * px + py * py + pz * pz);
+        if (!(perp > 1e-9)) {
+            return;
+        }
+        double k = -PlumeMath.bendStrength(perp, c.engineEquivalent) / perp;
+        c.bendTx = px * k;
+        c.bendTy = py * k;
+        c.bendTz = pz * k;
     }
 
     /** Distance from the leader's world nozzle to the cluster centroid. */
@@ -393,6 +434,9 @@ public final class PlumeRegistry {
         oldLength = new float[capacity];
         oldBrightness = new float[capacity];
         oldNanos = new long[capacity];
+        oldBendX = new float[capacity];
+        oldBendY = new float[capacity];
+        oldBendZ = new float[capacity];
         leaderEntry = new int[capacity];
         anyEntry = new int[capacity];
     }

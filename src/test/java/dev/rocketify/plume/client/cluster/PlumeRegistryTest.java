@@ -585,4 +585,121 @@ class PlumeRegistryTest {
         assertEquals(0f, registry.clusterFor(b).drawnLength, 0f);
         assertEquals(0f, registry.clusterFor(b).drawnBrightness, 0f);
     }
+
+    private static double bendMagnitude(PlumeCluster c) {
+        return Math.sqrt(c.bendTx * c.bendTx + c.bendTy * c.bendTy + c.bendTz * c.bendTz);
+    }
+
+    @Test
+    void sidewaysMotionBends() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.wx += 5;
+        registry.tick(2);
+        PlumeCluster c = registry.clusterFor(s);
+        assertEquals(-1.0, c.bendTx, 1e-9);
+        assertEquals(0.0, c.bendTy, 1e-9);
+        assertEquals(0.0, c.bendTz, 1e-9);
+    }
+
+    @Test
+    void axialMotionDoesNotBend() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.wy -= 5;
+        registry.tick(2);
+        assertTrue(bendMagnitude(registry.clusterFor(s)) < 1e-9);
+    }
+
+    @Test
+    void slowMotionDoesNotBend() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.wx += 1;
+        registry.tick(2);
+        assertEquals(0.0, bendMagnitude(registry.clusterFor(s)), 0.0);
+    }
+
+    @Test
+    void freshClusterHasNoBend() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 500, 0);
+        registry.add(s);
+        registry.tick(1);
+        assertEquals(0.0, bendMagnitude(registry.clusterFor(s)), 0.0);
+    }
+
+    @Test
+    void teleportIgnored() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.wx += 100;
+        registry.tick(2);
+        assertEquals(0.0, bendMagnitude(registry.clusterFor(s)), 0.0);
+    }
+
+    @Test
+    void clusterBendsLess() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = twoByTwo(registry);
+        registry.tick(1);
+        for (FakeSource source : s) {
+            source.wx += 5;
+        }
+        registry.tick(2);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertEquals(4, c.count);
+        assertEquals(0.5, bendMagnitude(c), 1e-9);
+        assertEquals(-0.5, c.bendTx, 1e-9);
+    }
+
+    @Test
+    void memberChangeDoesNotBend() {
+        PlumeRegistry registry = registry();
+        FakeSource a = new FakeSource(1, 0, 0);
+        registry.add(a);
+        registry.tick(1);
+        registry.tick(2);
+        FakeSource b = new FakeSource(2, 0.5, 0);
+        registry.add(b);
+        for (int t = 3; t <= 5; t++) {
+            registry.tick(t);
+            PlumeCluster c = registry.clusterFor(a);
+            assertEquals(2, c.count);
+            assertTrue(bendMagnitude(c) < 1e-9, "after join, tick " + t);
+        }
+        b.alive = false;
+        for (int t = 6; t <= 8; t++) {
+            registry.tick(t);
+            PlumeCluster c = registry.clusterFor(a);
+            assertEquals(1, c.count);
+            assertTrue(bendMagnitude(c) < 1e-9, "after leave, tick " + t);
+        }
+    }
+
+    @Test
+    void drawnBendInherited() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = twoByTwo(registry);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        c.bendX = 0.3f;
+        c.bendY = 0.2f;
+        c.bendZ = 0.1f;
+        s[0].key = 0;
+        registry.tick(REBUILD_TICKS);
+        PlumeCluster after = registry.clusterFor(s[0]);
+        assertSame(s[0], after.leader);
+        assertEquals(0.3f, after.bendX, 0f);
+        assertEquals(0.2f, after.bendY, 0f);
+        assertEquals(0.1f, after.bendZ, 0f);
+    }
 }

@@ -24,6 +24,8 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue SPLASH_MAX_RADIUS;
     public static final ModConfigSpec.BooleanValue DEPTH_PASS;
     public static final ModConfigSpec.IntValue FADE_TICKS;
+    public static final ModConfigSpec.BooleanValue PLUME_BEND;
+    public static final ModConfigSpec.DoubleValue BEND_MAX_ANGLE_DEG;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -82,6 +84,12 @@ public final class ClientConfig {
                 .comment("Ticks a plume keeps fading out after its thruster shuts down, instead of vanishing at once.",
                         "0 removes the plume immediately.")
                 .defineInRange("fadeTicks", 10, 0, 40);
+        PLUME_BEND = b
+                .comment("Bend the tail of a plume away from sideways motion.")
+                .define("plumeBend", true);
+        BEND_MAX_ANGLE_DEG = b
+                .comment("Largest angle, in degrees, the tail of a plume can bend away from its axis.")
+                .defineInRange("bendMaxAngleDeg", 60.0, 0.0, 80.0);
         SPEC = b.build();
     }
 
