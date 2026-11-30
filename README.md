@@ -37,8 +37,11 @@ Server config: `rocketify_plume-server.toml`. Clients get these values at login,
 | --- | --- | --- | --- |
 | `overrideCpsPlumes` | true | | Master switch. Off means stock Create Propulsion plumes. |
 | `minPlumeLength` | 4.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 1. |
-| `maxPlumeLength` | 20.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15. If min > max, they are swapped when read. |
-| `clusterLengthGain` | 0.15 | 0.0 - 2.0 | Extra plume length per doubling of engine-equivalents: length x (1 + gain x log2 N). N counts the thrusters in a cluster, each multiblock thruster as width² engines, so a lone 2x2 thruster has N = 4. 0.15 = +15% per doubling. |
+| `singleEngineMaxLength` | 20.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one 1x1 engine. |
+| `multiblockMaxLength` | 40.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one multiblock engine (2x2 or 3x3) on its own. |
+| `clusterMaxLength` | 100.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's own maximum is ignored. |
+
+No plume is ever longer than 200 blocks, whatever the config, style or cluster size. `maxPlumeLength` and `clusterLengthGain` were removed in 0.2.0; old keys in an existing config file are dropped when the file is loaded, so set the new keys instead.
 
 Client config: `rocketify_plume-client.toml`.
 

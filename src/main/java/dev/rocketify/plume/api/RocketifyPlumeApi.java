@@ -3,6 +3,7 @@ package dev.rocketify.plume.api;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.ThrusterPower;
 import dev.rocketify.plume.config.ServerConfig;
+import dev.rocketify.plume.config.SyncedServerValues;
 import dev.rocketify.plume.math.PlumeMath;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.StyleParams;
@@ -22,11 +23,19 @@ public final class RocketifyPlumeApi {
         return ServerConfig.OVERRIDE_CPS_PLUMES.get();
     }
 
-    /** Current plume length in blocks for the thruster. */
+    /**
+     * Current plume length in blocks for the thruster, as a lone engine (no clustering). Client-side levels read
+     * the mirrored server values, everything else the server config.
+     */
     public static double plumeLength(AbstractThrusterBlockEntity be) {
-        return length(ThrusterPower.visual(be), ThrusterStyles.effectiveStyle(be), be.width,
-                ServerConfig.MIN_PLUME_LENGTH.get(), ServerConfig.MAX_PLUME_LENGTH.get(),
-                ServerConfig.CLUSTER_LENGTH_GAIN.get());
+        float power = ThrusterPower.visual(be);
+        PlumeStyle style = ThrusterStyles.effectiveStyle(be);
+        if (be.getLevel() != null && be.getLevel().isClientSide()) {
+            return length(power, style, be.width, SyncedServerValues.minPlumeLength(),
+                    SyncedServerValues.singleEngineMaxLength(), SyncedServerValues.multiblockMaxLength());
+        }
+        return length(power, style, be.width, ServerConfig.MIN_PLUME_LENGTH.get(),
+                ServerConfig.SINGLE_ENGINE_MAX_LENGTH.get(), ServerConfig.MULTIBLOCK_MAX_LENGTH.get());
     }
 
     /** Largest plume radius in blocks for the thruster. */
@@ -34,10 +43,9 @@ public final class RocketifyPlumeApi {
         return maxRadius(ThrusterStyles.effectiveStyle(be), be.width);
     }
 
-    static double length(float power, PlumeStyle style, int width, double min, double max, double gain) {
-        StyleParams p = StyleTable.of(style);
-        return PlumeMath.lengthFor(power, min, max) * p.lengthMul()
-                * PlumeMath.clusterLengthFactor(PlumeMath.engineEquivalent(width), gain);
+    static double length(float power, PlumeStyle style, int width, double min, double singleMax, double multiMax) {
+        return PlumeMath.plumeLength(power, min, PlumeMath.engineBaseMax(width, singleMax, multiMax),
+                StyleTable.of(style).lengthMul());
     }
 
     static double maxRadius(PlumeStyle style, int width) {

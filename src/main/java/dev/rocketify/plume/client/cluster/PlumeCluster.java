@@ -15,6 +15,8 @@ public final class PlumeCluster {
     public int count;
     /** Sum of the members' width squared. */
     public double engineEquivalent;
+    /** Largest member width. */
+    public int maxMemberWidth;
     /** Centroid of the members' nozzles. */
     public double cx;
     public double cy;
@@ -86,6 +88,7 @@ public final class PlumeCluster {
         leader = null;
         count = 0;
         engineEquivalent = 0;
+        maxMemberWidth = 0;
         cx = cy = cz = 0;
         ax = ay = az = 0;
         baseRadius = 0;

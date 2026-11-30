@@ -11,8 +11,9 @@ public final class ServerConfig {
 
     public static final ModConfigSpec.BooleanValue OVERRIDE_CPS_PLUMES;
     public static final ModConfigSpec.DoubleValue MIN_PLUME_LENGTH;
-    public static final ModConfigSpec.DoubleValue MAX_PLUME_LENGTH;
-    public static final ModConfigSpec.DoubleValue CLUSTER_LENGTH_GAIN;
+    public static final ModConfigSpec.DoubleValue SINGLE_ENGINE_MAX_LENGTH;
+    public static final ModConfigSpec.DoubleValue MULTIBLOCK_MAX_LENGTH;
+    public static final ModConfigSpec.DoubleValue CLUSTER_MAX_LENGTH;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -22,14 +23,17 @@ public final class ServerConfig {
         MIN_PLUME_LENGTH = b
                 .comment("Plume length in blocks at redstone level 1.")
                 .defineInRange("minPlumeLength", 4.0, 1.0, 200.0);
-        MAX_PLUME_LENGTH = b
-                .comment("Plume length in blocks at redstone level 15. If min > max, they are swapped when read.")
-                .defineInRange("maxPlumeLength", 20.0, 1.0, 200.0);
-        CLUSTER_LENGTH_GAIN = b
-                .comment("Extra plume length per doubling of engine-equivalents: length x (1 + gain x log2(N)), where N",
-                        "counts the thrusters merged into a cluster, each multiblock thruster as width^2 engines (so a",
-                        "lone 2x2 thruster is N = 4). 0.15 = +15% per doubling.")
-                .defineInRange("clusterLengthGain", 0.15, 0.0, 2.0);
+        SINGLE_ENGINE_MAX_LENGTH = b
+                .comment("Plume length in blocks at redstone level 15 for one 1x1 engine.")
+                .defineInRange("singleEngineMaxLength", 20.0, 1.0, 200.0);
+        MULTIBLOCK_MAX_LENGTH = b
+                .comment("Plume length in blocks at redstone level 15 for one multiblock engine (2x2 or 3x3) on its own.")
+                .defineInRange("multiblockMaxLength", 40.0, 1.0, 200.0);
+        CLUSTER_MAX_LENGTH = b
+                .comment("Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically,",
+                        "reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's",
+                        "own maximum is ignored. No plume is ever longer than 200 blocks.")
+                .defineInRange("clusterMaxLength", 100.0, 1.0, 200.0);
         SPEC = b.build();
     }
 

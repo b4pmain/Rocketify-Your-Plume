@@ -3,8 +3,8 @@ package dev.rocketify.plume.config;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Client-side view of the four server values the client needs (override switch, plume length range, cluster
- * length gain). NeoForge syncs SERVER configs only at login, so the server also pushes these values in a payload
+ * Client-side view of the five server values the client needs (override switch, minimum length, and the single-engine,
+ * multiblock and cluster maximum lengths). NeoForge syncs SERVER configs only at login, so the server also pushes these values in a payload
  * whenever its config reloads; the latest payload is mirrored here for the rest of the session.
  *
  * <p>Every client-side read of these values goes through this class: it returns the mirrored value when one has
@@ -15,7 +15,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>Common code: no client imports, so the payload handler may call it on either side.
  */
 public final class SyncedServerValues {
-    private record Snapshot(boolean override, double minLength, double maxLength, double clusterLengthGain) {
+    private record Snapshot(boolean override, double minLength, double singleMax, double multiMax,
+                          double clusterMax) {
     }
 
     @Nullable
@@ -27,8 +28,9 @@ public final class SyncedServerValues {
     }
 
     /** Stores values received from the server; notifies the change listener when they differ from the last. */
-    public static void set(boolean override, double minLength, double maxLength, double clusterLengthGain) {
-        Snapshot next = new Snapshot(override, minLength, maxLength, clusterLengthGain);
+    public static void set(boolean override, double minLength, double singleMax, double multiMax,
+                          double clusterMax) {
+        Snapshot next = new Snapshot(override, minLength, singleMax, multiMax, clusterMax);
         Snapshot previous = mirror;
         mirror = next;
         Runnable listener = changeListener;
@@ -68,19 +70,27 @@ public final class SyncedServerValues {
         return ServerConfig.SPEC.isLoaded() ? ServerConfig.MIN_PLUME_LENGTH.get() : ServerConfig.MIN_PLUME_LENGTH.getDefault();
     }
 
-    public static double maxPlumeLength() {
+    public static double singleEngineMaxLength() {
         Snapshot m = mirror;
         if (m != null) {
-            return m.maxLength();
+            return m.singleMax();
         }
-        return ServerConfig.SPEC.isLoaded() ? ServerConfig.MAX_PLUME_LENGTH.get() : ServerConfig.MAX_PLUME_LENGTH.getDefault();
+        return ServerConfig.SPEC.isLoaded() ? ServerConfig.SINGLE_ENGINE_MAX_LENGTH.get() : ServerConfig.SINGLE_ENGINE_MAX_LENGTH.getDefault();
     }
 
-    public static double clusterLengthGain() {
+    public static double multiblockMaxLength() {
         Snapshot m = mirror;
         if (m != null) {
-            return m.clusterLengthGain();
+            return m.multiMax();
         }
-        return ServerConfig.SPEC.isLoaded() ? ServerConfig.CLUSTER_LENGTH_GAIN.get() : ServerConfig.CLUSTER_LENGTH_GAIN.getDefault();
+        return ServerConfig.SPEC.isLoaded() ? ServerConfig.MULTIBLOCK_MAX_LENGTH.get() : ServerConfig.MULTIBLOCK_MAX_LENGTH.getDefault();
+    }
+
+    public static double clusterMaxLength() {
+        Snapshot m = mirror;
+        if (m != null) {
+            return m.clusterMax();
+        }
+        return ServerConfig.SPEC.isLoaded() ? ServerConfig.CLUSTER_MAX_LENGTH.get() : ServerConfig.CLUSTER_MAX_LENGTH.getDefault();
     }
 }

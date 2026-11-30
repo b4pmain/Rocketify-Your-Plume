@@ -40,8 +40,8 @@ public final class PlumeNetwork {
 
     /** Runs on the client main thread (the registrar's default). */
     private static void handle(ServerValuesPayload payload, IPayloadContext context) {
-        SyncedServerValues.set(payload.override(), payload.minLength(), payload.maxLength(),
-                payload.clusterLengthGain());
+        SyncedServerValues.set(payload.override(), payload.minLength(), payload.singleMax(),
+                payload.multiMax(), payload.clusterMax());
     }
 
     private static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {

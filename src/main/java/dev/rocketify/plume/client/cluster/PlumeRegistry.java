@@ -225,6 +225,9 @@ public final class PlumeRegistry {
             int width = Math.max(1, s.width());
             c.count++;
             c.engineEquivalent += (double) width * width;
+            if (width > c.maxMemberWidth) {
+                c.maxMemberWidth = width;
+            }
             c.cx += s.nx();
             c.cy += s.ny();
             c.cz += s.nz();

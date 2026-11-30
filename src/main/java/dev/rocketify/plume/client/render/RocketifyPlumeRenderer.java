@@ -114,10 +114,13 @@ public final class RocketifyPlumeRenderer {
 
     /** Full plume length of a cluster before any cut: power, style and cluster size. */
     public static double lengthOf(PlumeCluster cluster) {
-        return PlumeMath.lengthFor(cluster.power,
-                        SyncedServerValues.minPlumeLength(), SyncedServerValues.maxPlumeLength())
-                * StyleTable.of(cluster.style).lengthMul()
-                * PlumeMath.clusterLengthFactor(cluster.engineEquivalent, SyncedServerValues.clusterLengthGain());
+        int width = Math.max(1, cluster.maxMemberWidth);
+        double base = PlumeMath.engineBaseMax(width, SyncedServerValues.singleEngineMaxLength(),
+                SyncedServerValues.multiblockMaxLength());
+        double max = PlumeMath.clusterMax(base, SyncedServerValues.clusterMaxLength(), cluster.engineEquivalent,
+                PlumeMath.engineEquivalent(width), PlumeMath.N_FULL);
+        return PlumeMath.plumeLength(cluster.power, SyncedServerValues.minPlumeLength(), max,
+                StyleTable.of(cluster.style).lengthMul());
     }
 
     /**

@@ -4,7 +4,8 @@ package dev.rocketify.plume.math;
 public final class PlumeMath {
     private static final double LEVEL_ONE = 1.0 / 15;
     private static final double MIN_LENGTH = 1;
-    private static final double MAX_LENGTH = 200;
+    /** No combination of config, style or clustering exceeds this length. */
+    public static final double HARD_MAX_LENGTH = 200.0;
 
     private PlumeMath() {}
 
@@ -18,8 +19,8 @@ public final class PlumeMath {
             min = max;
             max = tmp;
         }
-        min = clamp(min, MIN_LENGTH, MAX_LENGTH);
-        max = clamp(max, MIN_LENGTH, MAX_LENGTH);
+        min = clamp(min, MIN_LENGTH, HARD_MAX_LENGTH);
+        max = clamp(max, MIN_LENGTH, HARD_MAX_LENGTH);
         if (n <= 0) {
             return 0;
         }
@@ -35,9 +36,37 @@ public final class PlumeMath {
         return (double) w * w;
     }
 
-    /** Length multiplier for a cluster: {@code 1 + gain * log2(max(1, N))}. */
-    public static double clusterLengthFactor(double engineEquivalent, double gain) {
-        return 1 + gain * log2(Math.max(1, engineEquivalent));
+    /** Engine-equivalents of the 33-engine test pad: a cluster this big reaches the cluster maximum. */
+    public static final double N_FULL = 33.0;
+
+    /** Engine base maximum: the single-engine maximum for a 1x1 engine, the multiblock maximum otherwise. */
+    public static double engineBaseMax(int width, double singleMax, double multiMax) {
+        return width <= 1 ? singleMax : multiMax;
+    }
+
+    /**
+     * Full-power length a cluster of {@code n} engine-equivalents can reach. {@code n1} is the equivalent of its
+     * largest single member. Grows logarithmically from {@code baseMax} (at n = n1) to {@code clusterMax} (at
+     * n = nFull). A cluster maximum below the base never shrinks the plume.
+     */
+    public static double clusterMax(double baseMax, double clusterMax, double n, double n1, double nFull) {
+        if (clusterMax < baseMax || n <= n1) {
+            return baseMax;
+        }
+        double span = log2(nFull / n1);
+        if (span <= 0) {
+            return clusterMax;
+        }
+        double t = clamp(log2(n / n1) / span, 0, 1);
+        return baseMax + (clusterMax - baseMax) * t;
+    }
+
+    /**
+     * Plume length for a cluster visual power {@code power}: power scaling up to {@code maxLen}, times the style
+     * multiplier, never above {@link #HARD_MAX_LENGTH}.
+     */
+    public static double plumeLength(double power, double minLen, double maxLen, double lengthMul) {
+        return Math.min(lengthFor(power, Math.min(minLen, maxLen), maxLen) * lengthMul, HARD_MAX_LENGTH);
     }
 
     /** Radius multiplier along a diamond: 1 at t=0, 2 at t=1/3, 1 at t=1. */

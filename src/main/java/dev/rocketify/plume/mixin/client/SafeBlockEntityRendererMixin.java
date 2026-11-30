@@ -6,6 +6,7 @@ import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterB
 import dev.rocketify.plume.client.PlumeActivity;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.config.SyncedServerValues;
+import dev.rocketify.plume.math.PlumeMath;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,10 +26,9 @@ public abstract class SafeBlockEntityRendererMixin {
                 || !PlumeActivity.isActive(thruster)) {
             return original;
         }
-        double clusterBlocks = Math.max(1.0, (double) thruster.width * thruster.width * 4.0);
-        double log2 = Math.log(clusterBlocks) / Math.log(2.0);
-        double reach = SyncedServerValues.maxPlumeLength() * (1.0 + SyncedServerValues.clusterLengthGain() * log2)
-                + ClientConfig.SPLASH_MAX_RADIUS.get() + 2.0;
+        double maxLength = Math.min(PlumeMath.HARD_MAX_LENGTH, Math.max(SyncedServerValues.singleEngineMaxLength(),
+                Math.max(SyncedServerValues.multiblockMaxLength(), SyncedServerValues.clusterMaxLength())));
+        double reach = maxLength + ClientConfig.SPLASH_MAX_RADIUS.get() + 2.0;
         return original.inflate(reach);
     }
 }

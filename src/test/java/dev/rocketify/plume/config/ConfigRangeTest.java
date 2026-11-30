@@ -29,4 +29,17 @@ class ConfigRangeTest {
     void splashMaxRadiusAllowsZero() {
         assertEquals(0, min(ClientConfig.SPLASH_MAX_RADIUS));
     }
+
+    @Test
+    void newLengthKeysHaveRanges() {
+        assertEquals(1.0, min(ServerConfig.SINGLE_ENGINE_MAX_LENGTH));
+        assertEquals(200.0, max(ServerConfig.SINGLE_ENGINE_MAX_LENGTH));
+        assertEquals(20.0, ServerConfig.SINGLE_ENGINE_MAX_LENGTH.getDefault());
+        assertEquals(1.0, min(ServerConfig.MULTIBLOCK_MAX_LENGTH));
+        assertEquals(200.0, max(ServerConfig.MULTIBLOCK_MAX_LENGTH));
+        assertEquals(40.0, ServerConfig.MULTIBLOCK_MAX_LENGTH.getDefault());
+        assertEquals(1.0, min(ServerConfig.CLUSTER_MAX_LENGTH));
+        assertEquals(200.0, max(ServerConfig.CLUSTER_MAX_LENGTH));
+        assertEquals(100.0, ServerConfig.CLUSTER_MAX_LENGTH.getDefault());
+    }
 }
