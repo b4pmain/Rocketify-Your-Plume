@@ -305,40 +305,44 @@ class PlumeMeshBuilderTest {
 
     @Test
     void streakShellGeometryAndTints() {
-        StyleParams plasma = StyleTable.of(PlumeStyle.PLASMA);
-        List<V> streak = shellSlice(record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, 0.2f).vertices,
-                Lod.NEAR, 1);
-        int segments = Lod.NEAR.segments;
-        for (int j = 0; j < segments; j++) {
-            // Quad j of the first ring: vertices (k=0, j), (k=0, j+1), (k=1, j+1), (k=1, j).
-            V left = streak.get(4 * j);
-            V right = streak.get(4 * j + 1);
-            assertEquals(0.85 * 0.4, left.radial(), 1e-4, "streak radius is 0.85x body");
-            assertEquals(Math.round(255 * plasma.bodyAlpha() * 0.6f), left.alpha(), "streak alpha");
-            int even = (j % 2 == 0 ? left : right).argb() & 0xFFFFFF;
-            int odd = (j % 2 == 0 ? right : left).argb() & 0xFFFFFF;
-            assertEquals(plasma.streakArgbA() & 0xFFFFFF, even, "even columns get tint A");
-            assertEquals(plasma.streakArgbB() & 0xFFFFFF, odd, "odd columns get tint B");
+        for (PlumeStyle styleEnum : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.TRADITIONAL}) {
+            StyleParams style = StyleTable.of(styleEnum);
+            List<V> streak = shellSlice(record(shape(styleEnum, 20, 20), Lod.NEAR, 0.2f).vertices, Lod.NEAR, 1);
+            int maxAlpha = Math.round(255 * style.bodyAlpha() * style.streakAlpha());
+            int minAlpha = Math.round(maxAlpha * 0.55f) - 1;
+            Set<Integer> allowed = Set.of(
+                    style.streakArgbA() & 0xFFFFFF,
+                    style.streakArgbB() & 0xFFFFFF,
+                    style.streakArgbC() & 0xFFFFFF);
+            Set<Integer> seen = new HashSet<>();
+            for (int j = 0; j < Lod.NEAR.segments; j++) {
+                V left = streak.get(4 * j);
+                assertEquals(1.03 * 0.4, left.radial(), 1e-4, styleEnum + " streak radius is 1.03x body");
+                assertTrue(left.alpha() >= minAlpha && left.alpha() <= maxAlpha + 1,
+                        styleEnum + " streak alpha in range: " + left.alpha());
+            }
+            for (V v : streak) {
+                int rgb = v.argb() & 0xFFFFFF;
+                assertTrue(allowed.contains(rgb), styleEnum + " unexpected streak colour: " + Integer.toHexString(rgb));
+                seen.add(rgb);
+            }
+            assertEquals(3, seen.size(), styleEnum + " should sample all three streak colours");
         }
     }
 
     @Test
-    void streakShellScrollsFasterWithPerColumnSpeed() {
+    void streakShellScrollsAtMeshNoiseSpeed() {
         float t1 = 0.5f;
         float t2 = 0.502f;
         List<V> a = shellSlice(record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, t1).vertices, Lod.NEAR, 1);
         List<V> b = shellSlice(record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, t2).vertices, Lod.NEAR, 1);
         double bodyRate = 32.0 * StyleTable.of(PlumeStyle.PLASMA).scrollSpeed() * (t2 - t1);
-        Set<Float> rates = new HashSet<>();
         for (int j = 0; j < Lod.NEAR.segments; j++) {
             float shift = frac(a.get(4 * j).v() - b.get(4 * j).v());
             assertEquals(shift, frac(a.get(4 * j + 1).v() - b.get(4 * j + 1).v()), 1e-4,
                     "one speed across a quad");
-            double ratio = shift / bodyRate;
-            assertTrue(ratio >= 1.5 * 0.85 - 1e-3 && ratio <= 1.5 * 1.15 + 1e-3, "column " + j + " ratio " + ratio);
-            rates.add(Math.round(ratio * 1000) / 1000f);
+            assertEquals(1.0, shift / bodyRate, 1e-3, "column " + j + " matches mesh noise scroll speed");
         }
-        assertTrue(rates.size() > 1, "columns don't move in lockstep");
     }
 
     @Test
@@ -346,7 +350,8 @@ class PlumeMeshBuilderTest {
         PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
         s.textured = false;
         List<V> streak = shellSlice(record(s, Lod.NEAR, 0.2f).vertices, Lod.NEAR, 1);
-        int base = Math.round(255 * StyleTable.of(PlumeStyle.PLASMA).bodyAlpha() * 0.6f);
+        int base = Math.round(255 * StyleTable.of(PlumeStyle.PLASMA).bodyAlpha()
+                * StyleTable.of(PlumeStyle.PLASMA).streakAlpha());
         Set<Integer> lineAlphas = new HashSet<>();
         for (int j = 0; j < Lod.NEAR.segments; j++) {
             V left = streak.get(4 * j);
@@ -354,7 +359,7 @@ class PlumeMeshBuilderTest {
                 assertTrue(left.alpha() >= base / 2, "even column is a line: " + left.alpha());
                 lineAlphas.add(left.alpha());
             } else {
-                assertTrue(left.alpha() <= base / 10, "odd column is a gap: " + left.alpha());
+                assertTrue(left.alpha() <= base / 10 + 1, "odd column is a gap: " + left.alpha());
             }
         }
         assertTrue(lineAlphas.size() > 1, "line brightness is hashed per column");

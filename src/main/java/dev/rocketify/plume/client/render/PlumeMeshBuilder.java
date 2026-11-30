@@ -33,14 +33,13 @@ public final class PlumeMeshBuilder {
 
     private static final float SHEATH_RADIUS = 1.25f;
     private static final float SHEATH_ALPHA = 0.35f;
-    private static final float STREAK_RADIUS = 0.85f;
-    private static final float STREAK_ALPHA = 0.6f;
-    /** The streak shell scrolls this much faster than the body, each column varied by up to the spread. */
-    private static final double STREAK_SCROLL = 1.5;
-    private static final double STREAK_SPEED_SPREAD = 0.15;
+    /** Streak shell sits just outside the body shell so random flow lines stand out clearly. */
+    private static final float STREAK_RADIUS = 1.03f;
     /** Untextured (LIGHTNING) streak shell: line columns get [LINE_MIN, 1] of the alpha, gap columns this. */
     private static final float LINE_MIN = 0.6f;
     private static final float LINE_GAP_ALPHA = 0.05f;
+    /** Random streak intensity floor so streaks vary organically without disappearing. */
+    private static final float STREAK_INTENSITY_MIN = 0.55f;
     /** v0.2 flow: UV scroll is this many times v0.1's, with the style's scroll speed as a relative factor. */
     private static final double SCROLL_GAIN = 32;
     /** Atlas width in texels; u is inset half a texel from each column edge so nearest sampling never bleeds. */
@@ -145,7 +144,7 @@ public final class PlumeMeshBuilder {
         StyleParams style = s.style;
         int written = bodyShell(lod);
         if (style.streaks()) {
-            written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha() * STREAK_ALPHA);
+            written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha() * style.streakAlpha());
         }
         if (lod != Lod.FAR) {
             written += sheathShell(lod);
@@ -269,14 +268,8 @@ public final class PlumeMeshBuilder {
             }
         }
         for (int j = 0; j < segments; j++) {
-            if (kind == SHELL_STREAK) {
-                // Per-column speed in [1 - spread, 1 + spread] so lines don't move in lockstep.
-                double speed = STREAK_SCROLL
-                        * (1 + STREAK_SPEED_SPREAD * (2 * unitHash(shape.seed, 0x57AE, j, 0) - 1));
-                columnScroll[j] = frac(flow * speed);
-            } else {
-                columnScroll[j] = scroll;
-            }
+            // Streaks flow at the exact same speed as the mesh noise.
+            columnScroll[j] = scroll;
         }
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
@@ -310,14 +303,18 @@ public final class PlumeMeshBuilder {
         int argb = shellArgb;
         if (shellKind == SHELL_STREAK) {
             StyleParams style = shape.style;
+            // Bucket along the flowing texture coordinate so each random streak travels at the mesh noise speed.
+            int flowCell = (int) Math.floor(ringHalfD[k] - flow);
+            float pick = unitHash(shape.seed, 0x57AE, column, flowCell);
+            argb = pick < 1f / 3f ? style.streakArgbA()
+                    : (pick < 2f / 3f ? style.streakArgbB() : style.streakArgbC());
             if (shape.textured) {
-                // Even columns tint A, odd tint B; the quad blends between them.
-                argb = (column & 1) == 0 ? style.streakArgbA() : style.streakArgbB();
+                float pulse = unitHash(shape.seed ^ 0x3C6EF372, 0x57AE, column, flowCell);
+                alpha *= STREAK_INTENSITY_MIN + (1f - STREAK_INTENSITY_MIN) * pulse;
             } else {
                 // No texture: even columns are lines of hashed brightness, odd columns near-transparent gaps.
-                argb = ((column >> 1) & 1) == 0 ? style.streakArgbA() : style.streakArgbB();
                 alpha *= (column & 1) == 0
-                        ? LINE_MIN + (1f - LINE_MIN) * unitHash(shape.seed, 0x11AE, column, 0)
+                        ? LINE_MIN + (1f - LINE_MIN) * unitHash(shape.seed, 0x11AE, column, flowCell)
                         : LINE_GAP_ALPHA;
             }
         }

@@ -131,8 +131,8 @@ def cloud(size=64):
     return size, size, pixels
 
 
-def fast_lines(width, height, seed, lines=7):
-    """Sparse thin bright lines along v on transparency, broken into dashes that repeat along v.
+def fast_lines(width, height, seed, lines=14):
+    """Frequent thin bright lines along v on transparency, broken into dashes that repeat along v.
 
     Lines are 1 px wide with a faint 1 px halo and stay 2 px clear of the column edges, so nearest sampling
     at the atlas seam never picks them up.
@@ -140,18 +140,19 @@ def fast_lines(width, height, seed, lines=7):
     alpha = [[0.0] * width for _ in range(height)]
     slot = (width - 4) / float(lines)
     for n in range(lines):
-        # One line per slot, jittered inside it so the spacing looks irregular.
-        x = 2 + int(slot * n + hash01(seed, n, 1) * (slot - 1))
+        # One line per slot, jittered inside it so the spacing looks irregular and organic.
+        x = 2 + int(slot * n + hash01(seed, n, 1) * max(1.0, slot - 1))
+        x = max(2, min(width - 3, x))
         strength = 0.65 + 0.35 * hash01(seed, n, 2)
-        cells = 2 + int(hash01(seed, n, 3) * 3)  # dashes per repeat
+        cells = 2 + int(hash01(seed, n, 3) * 4)  # frequent dashes per repeat
         phase = hash01(seed, n, 4) * cells
         for y in range(height):
             v = y / float(height)
-            dash = smooth(clamp01((noise1(v * cells + phase, cells, seed * 31 + n) - 0.35) / 0.3))
+            dash = smooth(clamp01((noise1(v * cells + phase, cells, seed * 31 + n) - 0.30) / 0.28))
             a = strength * dash
             alpha[y][x] = max(alpha[y][x], a)
             for side in (x - 1, x + 1):
-                alpha[y][side] = max(alpha[y][side], 0.2 * a)
+                alpha[y][side] = max(alpha[y][side], 0.25 * a)
     pixels = []
     for y in range(height):
         pixels.append([(255, to_byte(alpha[y][x])) for x in range(width)])

@@ -99,8 +99,8 @@ class StyleTest {
     void plasmaHasNoGreen() {
         StyleParams p = StyleTable.of(PlumeStyle.PLASMA);
         int[] colours = {p.bodyArgb(), p.sheathArgb(), p.diamondArgb(), p.fringeArgb(), p.streakArgbA(),
-                p.streakArgbB()};
-        String[] names = {"body", "sheath", "diamond", "fringe", "streakA", "streakB"};
+                p.streakArgbB(), p.streakArgbC()};
+        String[] names = {"body", "sheath", "diamond", "fringe", "streakA", "streakB", "streakC"};
         for (int i = 0; i < colours.length; i++) {
             int r = (colours[i] >>> 16) & 0xFF;
             int g = (colours[i] >>> 8) & 0xFF;
@@ -117,12 +117,18 @@ class StyleTest {
     void streakFlags() {
         assertTrue(StyleTable.of(PlumeStyle.PLASMA).streaks());
         assertTrue(StyleTable.of(PlumeStyle.TRADITIONAL).streaks());
-        assertTrue(StyleTable.of(PlumeStyle.VENT).streaks());
-        assertTrue(StyleTable.of(PlumeStyle.RCS).streaks());
+        assertFalse(StyleTable.of(PlumeStyle.VENT).streaks());
+        assertFalse(StyleTable.of(PlumeStyle.RCS).streaks());
         assertFalse(StyleTable.of(PlumeStyle.ION).streaks());
         assertFalse(StyleTable.of(PlumeStyle.NONE).streaks());
-        assertEquals(0xFFFF9A3C, StyleTable.of(PlumeStyle.PLASMA).streakArgbA());
-        assertEquals(0xFFB070FF, StyleTable.of(PlumeStyle.PLASMA).streakArgbB());
+        StyleParams plasma = StyleTable.of(PlumeStyle.PLASMA);
+        StyleParams trad = StyleTable.of(PlumeStyle.TRADITIONAL);
+        assertEquals(0xFFFF9A3C, plasma.streakArgbA());
+        assertEquals(0xFF55A8FF, plasma.streakArgbB());
+        assertEquals(0xFFB066FF, plasma.streakArgbC());
+        assertTrue(plasma.streakAlpha() > 0f && plasma.streakAlpha() < 0.5f, "Plasma streaks stay subtle");
+        assertTrue(trad.streakAlpha() > plasma.streakAlpha() && trad.streakAlpha() >= 0.75f,
+                "Traditional oxidizer streaks are more intense");
     }
 
     @Test
