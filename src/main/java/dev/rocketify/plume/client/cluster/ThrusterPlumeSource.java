@@ -59,7 +59,8 @@ public final class ThrusterPlumeSource implements PlumeSource {
 
     @Override
     public boolean active() {
-        return SyncedServerValues.overrideActive() && PlumeActivity.isActive(be);
+        return PlumeTracking.shouldTrack(SyncedServerValues.overrideActive(), PlumeActivity.isActive(be),
+                ThrusterStyles.effectiveStyle(be));
     }
 
     @Override
