@@ -4,7 +4,8 @@ import dev.rocketify.plume.style.PlumeStyle;
 
 /**
  * A group of plume sources drawn as one plume by its leader. Pooled and refilled by {@link PlumeRegistry}
- * every tick; positions and the axis are in the coordinates of the members' frame.
+ * every tick. Positions and axes are in world space; members may sit on different sublevels, and the renderer
+ * brings them into the leader's frame each frame.
  *
  * <p>The collision fields survive the per-tick refill: they are written by the collision hook and the renderer,
  * and cleared by {@link #resetCollision()} when the cluster is dropped or its leader changes.
@@ -17,15 +18,27 @@ public final class PlumeCluster {
     public double engineEquivalent;
     /** Largest member width. */
     public int maxMemberWidth;
-    /** Centroid of the members' nozzles. */
+    /** World-space centroid of the members' nozzles. */
     public double cx;
     public double cy;
     public double cz;
-    /** Unit average exhaust direction. */
+    /** Unit average exhaust direction, world space. */
     public double ax;
     public double ay;
     public double az;
+    /** World-space centroid and axis of the previous tick, for interpolating between ticks. */
+    public double prevCx;
+    public double prevCy;
+    public double prevCz;
+    public double prevAx;
+    public double prevAy;
+    public double prevAz;
     public double baseRadius;
+    /**
+     * Farthest the plume can reach from the leader's nozzle: the leader-to-centroid distance plus the full plume
+     * length. Sizes the leader's render bounding box.
+     */
+    public double reach;
     /** Mean member power. */
     public float power;
     /** Most common member style; ties go to the leader's. */
@@ -91,7 +104,10 @@ public final class PlumeCluster {
         maxMemberWidth = 0;
         cx = cy = cz = 0;
         ax = ay = az = 0;
+        prevCx = prevCy = prevCz = 0;
+        prevAx = prevAy = prevAz = 0;
         baseRadius = 0;
+        reach = 0;
         power = 0;
         style = null;
     }

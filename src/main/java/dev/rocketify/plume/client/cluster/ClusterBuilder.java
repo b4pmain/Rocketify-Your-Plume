@@ -1,6 +1,9 @@
 package dev.rocketify.plume.client.cluster;
 
-/** Groups plume sources of one frame into clusters. Pure maths, no Minecraft imports, no allocation. */
+/**
+ * Groups plume sources into clusters by nozzle distance and exhaust direction, in whatever space the caller gives
+ * (the registry passes world space). Pure maths, no Minecraft imports, no allocation.
+ */
 public final class ClusterBuilder {
     /** Slack added to the merge radius so exactly adjacent nozzles join despite rounding. */
     private static final double EPSILON = 0.05;

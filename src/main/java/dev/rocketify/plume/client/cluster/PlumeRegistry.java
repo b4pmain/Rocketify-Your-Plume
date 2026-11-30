@@ -1,10 +1,12 @@
 package dev.rocketify.plume.client.cluster;
 
+import dev.rocketify.plume.math.PlumeMath;
 import dev.rocketify.plume.style.PlumeStyle;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.ToDoubleFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -12,7 +14,11 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Each tick: prune dead or inactive sources, sample the rest, regroup them (every
  * {@code rebuildTicks} ticks, or at once when membership changed), refresh every cluster's centroid, axis,
- * power, style and radius from the current samples, then run the {@link ClusterHook} per cluster.
+ * power, style, radius and reach from the current samples, then run the {@link ClusterHook} per cluster.
+ *
+ * <p>Grouping and every cluster aggregate use the sources' world-space values, so sources on different
+ * sublevels merge when their nozzles are close and their directions agree. Each source's previous world values
+ * are kept, so clusters also carry the previous tick's centroid and axis for interpolation between ticks.
  * Scratch arrays and the cluster pool grow geometrically and are reused, so a steady state allocates nothing.
  *
  * <p>Free of Minecraft types so it can be unit tested; {@link PlumeTracking} feeds it CPS thrusters and
@@ -34,6 +40,7 @@ public final class PlumeRegistry {
     private final DoubleSupplier maxAngleDeg;
     private final IntSupplier rebuildTicks;
     private final DoubleSupplier widthScale;
+    private final ToDoubleFunction<PlumeCluster> lengthOf;
     private final ClusterHook hook;
 
     private final IdentityHashMap<Object, Entry> byKey = new IdentityHashMap<>();
@@ -46,14 +53,11 @@ public final class PlumeRegistry {
     private PlumeCluster[] clusters = new PlumeCluster[0];
     private int clusterCount;
 
-    // Rebuild scratch, indexed by group member.
+    // Rebuild scratch, indexed by entry.
     private double[] pos = new double[3 * INITIAL_CAPACITY];
     private double[] dir = new double[3 * INITIAL_CAPACITY];
     private double[] mergeRadius = new double[INITIAL_CAPACITY];
     private int[] clusterIds = new int[INITIAL_CAPACITY];
-    private int[] groupMembers = new int[INITIAL_CAPACITY];
-    private Object[] frames = new Object[INITIAL_CAPACITY];
-    private boolean[] grouped = new boolean[INITIAL_CAPACITY];
 
     // Refresh scratch, indexed by cluster.
     private double[] powerSum = new double[INITIAL_CAPACITY];
@@ -61,11 +65,12 @@ public final class PlumeRegistry {
     private int[] styleCounts = new int[INITIAL_CAPACITY * STYLES.length];
 
     public PlumeRegistry(DoubleSupplier clusterRadius, DoubleSupplier maxAngleDeg, IntSupplier rebuildTicks,
-                         DoubleSupplier widthScale, ClusterHook hook) {
+                         DoubleSupplier widthScale, ToDoubleFunction<PlumeCluster> lengthOf, ClusterHook hook) {
         this.clusterRadius = clusterRadius;
         this.maxAngleDeg = maxAngleDeg;
         this.rebuildTicks = rebuildTicks;
         this.widthScale = widthScale;
+        this.lengthOf = lengthOf;
         this.hook = hook;
     }
 
@@ -98,7 +103,7 @@ public final class PlumeRegistry {
     public void tick(long gameTime) {
         prune();
         for (int i = 0; i < size; i++) {
-            entries[i].source.sample();
+            entries[i].sample();
         }
         int interval = Math.max(1, rebuildTicks.getAsInt());
         if (dirty || (gameTime % interval == 0 && gameTime != lastRebuildTime)) {
@@ -159,45 +164,25 @@ public final class PlumeRegistry {
         }
     }
 
-    /** Regroups all sources: one {@link ClusterBuilder} pass per frame. */
+    /** Regroups all sources in one {@link ClusterBuilder} pass over their world-space values. */
     private void rebuild() {
         int n = size;
         ensureMemberCapacity(n);
-        for (int i = 0; i < n; i++) {
-            frames[i] = entries[i].source.frame();
-            grouped[i] = false;
-        }
         double radiusPerWidth = clusterRadius.getAsDouble();
-        double maxAngle = maxAngleDeg.getAsDouble();
-
-        int total = 0;
         for (int i = 0; i < n; i++) {
-            if (grouped[i]) {
-                continue;
-            }
-            Object frame = frames[i];
-            int m = 0;
-            for (int j = i; j < n; j++) {
-                if (!grouped[j] && frames[j] == frame) {
-                    grouped[j] = true;
-                    PlumeSource s = entries[j].source;
-                    pos[3 * m] = s.nx();
-                    pos[3 * m + 1] = s.ny();
-                    pos[3 * m + 2] = s.nz();
-                    dir[3 * m] = s.dx();
-                    dir[3 * m + 1] = s.dy();
-                    dir[3 * m + 2] = s.dz();
-                    mergeRadius[m] = radiusPerWidth * Math.max(1, s.width());
-                    groupMembers[m++] = j;
-                }
-            }
-            int k = ClusterBuilder.build(m, pos, dir, mergeRadius, maxAngle, clusterIds);
-            for (int t = 0; t < m; t++) {
-                entries[groupMembers[t]].clusterIndex = total + clusterIds[t];
-            }
-            total += k;
+            PlumeSource s = entries[i].source;
+            pos[3 * i] = s.wx();
+            pos[3 * i + 1] = s.wy();
+            pos[3 * i + 2] = s.wz();
+            dir[3 * i] = s.wdx();
+            dir[3 * i + 1] = s.wdy();
+            dir[3 * i + 2] = s.wdz();
+            mergeRadius[i] = radiusPerWidth * Math.max(1, s.width());
         }
-        Arrays.fill(frames, 0, n, null);
+        int total = ClusterBuilder.build(n, pos, dir, mergeRadius, maxAngleDeg.getAsDouble(), clusterIds);
+        for (int i = 0; i < n; i++) {
+            entries[i].clusterIndex = clusterIds[i];
+        }
 
         ensureClusterCapacity(total);
         for (int c = total; c < clusterCount; c++) {
@@ -228,12 +213,18 @@ public final class PlumeRegistry {
             if (width > c.maxMemberWidth) {
                 c.maxMemberWidth = width;
             }
-            c.cx += s.nx();
-            c.cy += s.ny();
-            c.cz += s.nz();
-            c.ax += s.dx();
-            c.ay += s.dy();
-            c.az += s.dz();
+            c.cx += s.wx();
+            c.cy += s.wy();
+            c.cz += s.wz();
+            c.ax += s.wdx();
+            c.ay += s.wdy();
+            c.az += s.wdz();
+            c.prevCx += entry.prevX;
+            c.prevCy += entry.prevY;
+            c.prevCz += entry.prevZ;
+            c.prevAx += entry.prevDx;
+            c.prevAy += entry.prevDy;
+            c.prevAz += entry.prevDz;
             powerSum[ci] += s.power();
             styleCounts[ci * styleCount + s.style().ordinal()]++;
             if (c.leader == null || s.sortKey() < c.leader.sortKey()) {
@@ -247,15 +238,28 @@ public final class PlumeRegistry {
             c.cx /= count;
             c.cy /= count;
             c.cz /= count;
+            c.prevCx /= count;
+            c.prevCy /= count;
+            c.prevCz /= count;
             double length = Math.sqrt(c.ax * c.ax + c.ay * c.ay + c.az * c.az);
             if (length > 1e-9) {
                 c.ax /= length;
                 c.ay /= length;
                 c.az /= length;
             } else {
-                c.ax = c.leader.dx();
-                c.ay = c.leader.dy();
-                c.az = c.leader.dz();
+                c.ax = c.leader.wdx();
+                c.ay = c.leader.wdy();
+                c.az = c.leader.wdz();
+            }
+            double prevLength = Math.sqrt(c.prevAx * c.prevAx + c.prevAy * c.prevAy + c.prevAz * c.prevAz);
+            if (prevLength > 1e-9) {
+                c.prevAx /= prevLength;
+                c.prevAy /= prevLength;
+                c.prevAz /= prevLength;
+            } else {
+                c.prevAx = c.ax;
+                c.prevAy = c.ay;
+                c.prevAz = c.az;
             }
             c.power = (float) (powerSum[ci] / count);
             c.style = mostCommonStyle(ci, c.leader.style());
@@ -266,9 +270,9 @@ public final class PlumeRegistry {
             PlumeSource s = entry.source;
             int ci = entry.clusterIndex;
             PlumeCluster c = clusters[ci];
-            double vx = s.nx() - c.cx;
-            double vy = s.ny() - c.cy;
-            double vz = s.nz() - c.cz;
+            double vx = s.wx() - c.cx;
+            double vy = s.wy() - c.cy;
+            double vz = s.wz() - c.cz;
             double along = vx * c.ax + vy * c.ay + vz * c.az;
             double perpSqr = Math.max(0, vx * vx + vy * vy + vz * vz - along * along);
             if (perpSqr > maxPerpSqr[ci]) {
@@ -281,7 +285,22 @@ public final class PlumeRegistry {
             PlumeCluster c = clusters[ci];
             double leaderRadius = RADIUS_PER_WIDTH * Math.max(1, c.leader.width());
             c.baseRadius = c.count == 1 ? leaderRadius : (Math.sqrt(maxPerpSqr[ci]) + leaderRadius) * scale;
+            c.reach = leaderOffset(c) + plumeLength(c);
         }
+    }
+
+    /** Distance from the leader's world nozzle to the cluster centroid. */
+    private static double leaderOffset(PlumeCluster c) {
+        double ex = c.leader.wx() - c.cx;
+        double ey = c.leader.wy() - c.cy;
+        double ez = c.leader.wz() - c.cz;
+        return Math.sqrt(ex * ex + ey * ey + ez * ez);
+    }
+
+    /** The cluster's full plume length, kept finite and within {@link PlumeMath#HARD_MAX_LENGTH}. */
+    private double plumeLength(PlumeCluster c) {
+        double length = lengthOf.applyAsDouble(c);
+        return length > 0 ? Math.min(length, PlumeMath.HARD_MAX_LENGTH) : 0;
     }
 
     private PlumeStyle mostCommonStyle(int ci, PlumeStyle leaderStyle) {
@@ -306,9 +325,6 @@ public final class PlumeRegistry {
         dir = new double[3 * capacity];
         mergeRadius = new double[capacity];
         clusterIds = new int[capacity];
-        groupMembers = new int[capacity];
-        frames = new Object[capacity];
-        grouped = new boolean[capacity];
     }
 
     private void ensureClusterCapacity(int count) {
@@ -333,10 +349,52 @@ public final class PlumeRegistry {
         final PlumeSource source;
         /** Index into the cluster pool; -1 until the first rebuild after the source was added. */
         int clusterIndex = -1;
+        /** The source's world nozzle and direction as of the previous tick's sample. */
+        double prevX;
+        double prevY;
+        double prevZ;
+        double prevDx;
+        double prevDy;
+        double prevDz;
+        // The latest sample's world values, copied so the previous ones never depend on what the source
+        // returns between samples.
+        private double lastX;
+        private double lastY;
+        private double lastZ;
+        private double lastDx;
+        private double lastDy;
+        private double lastDz;
+        /** False until the first sample; that sample has no history, so it also serves as the previous one. */
+        private boolean sampled;
 
         Entry(Object key, PlumeSource source) {
             this.key = key;
             this.source = source;
+        }
+
+        /** Samples the source, keeping the previous sample's world values. */
+        void sample() {
+            source.sample();
+            if (!sampled) {
+                keepLast();
+                sampled = true;
+            }
+            prevX = lastX;
+            prevY = lastY;
+            prevZ = lastZ;
+            prevDx = lastDx;
+            prevDy = lastDy;
+            prevDz = lastDz;
+            keepLast();
+        }
+
+        private void keepLast() {
+            lastX = source.wx();
+            lastY = source.wy();
+            lastZ = source.wz();
+            lastDx = source.wdx();
+            lastDy = source.wdy();
+            lastDz = source.wdz();
         }
     }
 }

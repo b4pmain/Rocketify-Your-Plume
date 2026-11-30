@@ -1,6 +1,7 @@
 package dev.rocketify.plume.client.cluster;
 
 import dev.rocketify.plume.client.collision.PlumeCollision;
+import dev.rocketify.plume.client.render.RocketifyPlumeRenderer;
 import dev.rocketify.plume.config.ClientConfig;
 
 /**
@@ -22,6 +23,7 @@ public final class PlumeRegistries {
                 () -> ClientConfig.CLUSTER_MAX_ANGLE_DEG.get(),
                 () -> ClientConfig.CLUSTER_REBUILD_TICKS.get(),
                 () -> ClientConfig.CLUSTER_WIDTH_SCALE.get(),
+                RocketifyPlumeRenderer::lengthOf,
                 PlumeCollision::update);
     }
 }

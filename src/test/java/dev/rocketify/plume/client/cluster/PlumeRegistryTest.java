@@ -18,47 +18,103 @@ class PlumeRegistryTest {
     private static final double ANGLE = 10.0;
     private static final int REBUILD_TICKS = 10;
     private static final double WIDTH_SCALE = 1.5;
-    private static final Object FRAME = new Object();
+    private static final double LENGTH = 20.0;
 
-    /** A mutable test source; tests flip {@code alive} and {@code active}. */
+    /**
+     * A test frame: local coordinates are world coordinates minus {@code (ox, oy, oz)}, then rotated by
+     * {@code -angleDeg} about Z. Stands in for a sublevel's pose.
+     */
+    private record FakeFrame(double ox, double oy, double oz, double angleDeg) {
+        static final FakeFrame IDENTITY = new FakeFrame(0, 0, 0, 0);
+
+        double localX(double x, double y) {
+            double a = Math.toRadians(angleDeg);
+            return x * Math.cos(a) + y * Math.sin(a);
+        }
+
+        double localY(double x, double y) {
+            double a = Math.toRadians(angleDeg);
+            return -x * Math.sin(a) + y * Math.cos(a);
+        }
+    }
+
+    /**
+     * A mutable test source with world-space values; its frame-local values are derived from its {@link FakeFrame}.
+     * Tests flip {@code alive} and {@code active} and move it by writing the world fields.
+     */
     private static final class FakeSource implements PlumeSource {
-        final Object frame;
+        final FakeFrame frame;
         final long key;
-        final double x;
-        final double z;
         final PlumeStyle style;
+        double wx;
+        double wy;
+        double wz;
+        double wdx;
+        double wdy = -1;
+        double wdz;
         boolean alive = true;
         boolean active = true;
 
-        FakeSource(Object frame, long key, double x, double z, PlumeStyle style) {
+        FakeSource(FakeFrame frame, long key, double wx, double wz, PlumeStyle style) {
             this.frame = frame;
             this.key = key;
-            this.x = x;
-            this.z = z;
+            this.wx = wx;
+            this.wz = wz;
             this.style = style;
         }
 
         FakeSource(long key, double x, double z) {
-            this(FRAME, key, x, z, PlumeStyle.PLASMA);
+            this(FakeFrame.IDENTITY, key, x, z, PlumeStyle.PLASMA);
+        }
+
+        /** Points the world exhaust direction {@code deg} from straight down, tilted toward +X. */
+        FakeSource tilt(double deg) {
+            double a = Math.toRadians(deg);
+            wdx = Math.sin(a);
+            wdy = -Math.cos(a);
+            wdz = 0;
+            return this;
         }
 
         @Override public boolean alive() { return alive; }
         @Override public boolean active() { return active; }
         @Override public Object frame() { return frame; }
         @Override public long sortKey() { return key; }
-        @Override public double nx() { return x; }
-        @Override public double ny() { return 0; }
-        @Override public double nz() { return z; }
-        @Override public double dx() { return 0; }
-        @Override public double dy() { return -1; }
-        @Override public double dz() { return 0; }
+        @Override public double nx() { return frame.localX(wx - frame.ox(), wy - frame.oy()); }
+        @Override public double ny() { return frame.localY(wx - frame.ox(), wy - frame.oy()); }
+        @Override public double nz() { return wz - frame.oz(); }
+        @Override public double dx() { return frame.localX(wdx, wdy); }
+        @Override public double dy() { return frame.localY(wdx, wdy); }
+        @Override public double dz() { return wdz; }
+        @Override public double wx() { return wx; }
+        @Override public double wy() { return wy; }
+        @Override public double wz() { return wz; }
+        @Override public double wdx() { return wdx; }
+        @Override public double wdy() { return wdy; }
+        @Override public double wdz() { return wdz; }
         @Override public int width() { return 1; }
         @Override public float power() { return 1f; }
         @Override public PlumeStyle style() { return style; }
     }
 
     private static PlumeRegistry registry() {
-        return new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE, (c, t) -> { });
+        return new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE, c -> LENGTH,
+                (c, t) -> { });
+    }
+
+    /**
+     * Two sources on different frames, 0.5 m apart in world space and {@code angleDeg} apart in direction. Frame B
+     * is far away and rotated by {@code angleDeg}, so both sources share the same local direction and their local
+     * positions are thousands of metres apart: only world-space grouping can merge them.
+     */
+    private static FakeSource[] acrossFrames(PlumeRegistry registry, double angleDeg) {
+        FakeFrame frameA = new FakeFrame(10_000, 64, 0, 0);
+        FakeFrame frameB = new FakeFrame(-20_000, 0, 5_000, angleDeg);
+        FakeSource a = new FakeSource(frameA, 1, 0, 0, PlumeStyle.PLASMA);
+        FakeSource b = new FakeSource(frameB, 2, 0.5, 0, PlumeStyle.PLASMA).tilt(angleDeg);
+        registry.add(a);
+        registry.add(b);
+        return new FakeSource[] {a, b};
     }
 
     /** Sources at x/z (0,0), (1,0), (0,1), (1,1) with keys 4, 3, 2, 1. */
@@ -67,7 +123,7 @@ class PlumeRegistryTest {
         FakeSource[] sources = new FakeSource[4];
         for (int i = 0; i < 4; i++) {
             PlumeStyle style = styles.length > i ? styles[i] : PlumeStyle.PLASMA;
-            sources[i] = new FakeSource(FRAME, 4 - i, xz[i][0], xz[i][1], style);
+            sources[i] = new FakeSource(FakeFrame.IDENTITY, 4 - i, xz[i][0], xz[i][1], style);
             registry.add(sources[i]);
         }
         return sources;
@@ -111,21 +167,6 @@ class PlumeRegistryTest {
         assertTrue(registry.isLeader(s[2]));
         assertSame(s[2], registry.clusterFor(s[0]).leader);
         assertEquals(3, registry.clusterFor(s[0]).count);
-    }
-
-    @Test
-    void separateFramesNeverMerge() {
-        PlumeRegistry registry = registry();
-        FakeSource a = new FakeSource(new Object(), 1, 0, 0, PlumeStyle.PLASMA);
-        FakeSource b = new FakeSource(new Object(), 2, 1, 0, PlumeStyle.PLASMA);
-        registry.add(a);
-        registry.add(b);
-        registry.tick(1);
-        assertNotNull(registry.clusterFor(a));
-        assertNotNull(registry.clusterFor(b));
-        assertNotSame(registry.clusterFor(a), registry.clusterFor(b));
-        assertTrue(registry.isLeader(a));
-        assertTrue(registry.isLeader(b));
     }
 
     @Test
@@ -174,7 +215,7 @@ class PlumeRegistryTest {
     void hookRunsForEveryClusterEachTick() {
         List<PlumeCluster> seen = new ArrayList<>();
         PlumeRegistry registry = new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE,
-                (c, t) -> seen.add(c));
+                c -> LENGTH, (c, t) -> seen.add(c));
         registry.add(new FakeSource(1, 0, 0));
         registry.add(new FakeSource(2, 5, 0));
         registry.tick(1);
@@ -204,5 +245,125 @@ class PlumeRegistryTest {
         assertEquals(0, registry.trackedCount());
         assertNull(registry.clusterFor(s[0]));
         assertFalse(registry.isLeader(s[3]));
+    }
+
+    @Test
+    void mergesAcrossFrames() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 9);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertNotNull(c);
+        assertSame(c, registry.clusterFor(s[1]));
+        assertEquals(2, c.count);
+        assertTrue(registry.isLeader(s[0]));
+    }
+
+    @Test
+    void angleLimit() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 11);
+        registry.tick(1);
+        assertNotNull(registry.clusterFor(s[0]));
+        assertNotNull(registry.clusterFor(s[1]));
+        assertNotSame(registry.clusterFor(s[0]), registry.clusterFor(s[1]));
+        assertTrue(registry.isLeader(s[0]));
+        assertTrue(registry.isLeader(s[1]));
+    }
+
+    @Test
+    void centroidIsWorldSpace() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 9);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertEquals((s[0].wx + s[1].wx) / 2, c.cx, 1e-9);
+        assertEquals(0.0, c.cy, 1e-9);
+        assertEquals(0.0, c.cz, 1e-9);
+        // The axis is the normalized mean of the world directions: halfway between 0 and 9 degrees.
+        double half = Math.toRadians(4.5);
+        assertEquals(Math.sin(half), c.ax, 1e-9);
+        assertEquals(-Math.cos(half), c.ay, 1e-9);
+        assertEquals(0.0, c.az, 1e-9);
+    }
+
+    @Test
+    void clusterSplitsWhenFramesSeparate() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 9);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertSame(c, registry.clusterFor(s[1]));
+
+        // Tick 2 is not a rebuild tick: membership holds, but the centroid follows the moved source at once.
+        s[1].wx += 10;
+        registry.tick(2);
+        assertSame(c, registry.clusterFor(s[1]));
+        assertEquals((0 + 10.5) / 2, c.cx, 1e-9);
+
+        registry.tick(REBUILD_TICKS);
+        assertNotSame(registry.clusterFor(s[0]), registry.clusterFor(s[1]));
+        assertEquals(0.0, registry.clusterFor(s[0]).cx, 1e-9);
+        assertEquals(10.5, registry.clusterFor(s[1]).cx, 1e-9);
+    }
+
+    @Test
+    void deadMemberDropsFromCluster() {
+        PlumeRegistry registry = registry();
+        FakeSource leader = new FakeSource(new FakeFrame(100, 0, 0, 0), 1, 0, 0, PlumeStyle.PLASMA);
+        FakeSource middle = new FakeSource(new FakeFrame(-300, 0, 0, 0), 2, 0.5, 0, PlumeStyle.PLASMA);
+        FakeSource last = new FakeSource(new FakeFrame(0, 0, 900, 0), 3, 0, 0.5, PlumeStyle.PLASMA);
+        registry.add(leader);
+        registry.add(middle);
+        registry.add(last);
+        registry.tick(1);
+        assertEquals(3, registry.clusterFor(leader).count);
+
+        middle.alive = false;
+        registry.tick(2);
+        assertNull(registry.clusterFor(middle));
+        assertEquals(2, registry.clusterFor(leader).count);
+        assertSame(registry.clusterFor(leader), registry.clusterFor(last));
+        assertTrue(registry.isLeader(leader));
+
+        leader.alive = false;
+        registry.tick(3);
+        assertNull(registry.clusterFor(leader));
+        assertEquals(1, registry.clusterFor(last).count);
+        assertTrue(registry.isLeader(last));
+        assertEquals(0.0, registry.clusterFor(last).cx, 1e-9);
+        assertEquals(0.5, registry.clusterFor(last).cz, 1e-9);
+    }
+
+    @Test
+    void reachIsLeaderOffsetPlusLength() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 9);
+        registry.tick(1);
+        // The leader sits at x = 0, the centroid at x = 0.25.
+        assertEquals(0.25 + LENGTH, registry.clusterFor(s[0]).reach, 1e-9);
+    }
+
+    @Test
+    void previousCentroidAndAxisLagOneTick() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 9);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        // A source's first sample has no history, so the previous values equal the current ones.
+        assertEquals(c.cx, c.prevCx, 1e-9);
+        assertEquals(c.ax, c.prevAx, 1e-9);
+
+        double cx = c.cx;
+        double ax = c.ax;
+        double ay = c.ay;
+        s[1].wx += 1;
+        s[1].tilt(0);
+        registry.tick(2);
+        assertEquals(cx + 0.5, c.cx, 1e-9);
+        assertEquals(cx, c.prevCx, 1e-9);
+        assertEquals(0.0, c.ax, 1e-9);
+        assertEquals(ax, c.prevAx, 1e-9);
+        assertEquals(ay, c.prevAy, 1e-9);
     }
 }

@@ -71,6 +71,20 @@ class ClusterBuilderTest {
     }
 
     @Test
+    void angleBoundaryAtTenDegrees() {
+        // The user's example: exhausts at 90 and 81 degrees (9 apart) merge; 11 apart do not.
+        assertEquals(1, buildTilted(9));
+        assertEquals(2, buildTilted(11));
+    }
+
+    private static int buildTilted(double deg) {
+        double a = Math.toRadians(deg);
+        double[] pos = {0, 0, 0, 0.5, 0, 0};
+        double[] dir = {0, -1, 0, Math.sin(a), -Math.cos(a), 0};
+        return ClusterBuilder.build(2, pos, dir, new double[] {1, 1}, MAX_ANGLE, new int[2]);
+    }
+
+    @Test
     void chainMergesPad() {
         // A 6x6 grid with three corners removed: 33 engines, each with a neighbour 1 m away,
         // while opposite corners are about 7 m apart, so only chaining joins them.

@@ -21,6 +21,8 @@ import dev.rocketify.plume.style.ProfileKind;
 import dev.rocketify.plume.style.StyleParams;
 import dev.rocketify.plume.style.StyleTable;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.companion.ClientSubLevelAccess;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -38,6 +40,11 @@ import org.joml.Vector3f;
 /**
  * Draws one Rocketify plume per thruster cluster, from the cluster's leader. Called from the CPS plume renderer,
  * so the pose is already at the leader block's corner, including Sable sublevel transforms.
+ *
+ * <p>Clusters are kept in world space and may span sublevels. Each frame the cluster's centroid and axis are
+ * interpolated between the previous and current tick, then brought into the leader's frame-local space with the
+ * leader sublevel's render pose for the frame ({@code ClientSubLevelAccess.renderPose(partialTicks)}), so the plume
+ * stays attached to the leader's ship between ticks. A leader off any sublevel uses the world values as they are.
  *
  * <p>Under an Iris shaderpack, each plume's outer hull is also queued in camera-relative space and drawn depth-only
  * at {@link #flushDepthHulls}, so a deferred pack does not classify the pixels behind the plume as sky.
@@ -58,8 +65,10 @@ public final class RocketifyPlumeRenderer {
     private static final PlumeDepthQueue DEPTH_QUEUE = new PlumeDepthQueue();
     private static final float[] DEPTH_MATRIX = new float[16];
     private static final Quaternionf ROTATION = new Quaternionf();
+    /** The cluster centroid and axis for this frame: world space, then the leader's frame-local space. */
     private static final Vector3d CENTROID = new Vector3d();
-    private static final Vector3d WORLD_CENTROID = new Vector3d();
+    private static final Vector3d AXIS = new Vector3d();
+    private static final Vector3d LERP_TARGET = new Vector3d();
 
     private RocketifyPlumeRenderer() {
     }
@@ -81,14 +90,14 @@ public final class RocketifyPlumeRenderer {
         }
 
         BlockPos pos = be.getBlockPos();
-        CENTROID.set(cluster.cx, cluster.cy, cluster.cz);
-        Sable.HELPER.projectOutOfSubLevel(level, CENTROID, WORLD_CENTROID);
+        interpolate(cluster, partialTicks);
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        double distanceSqr = WORLD_CENTROID.distanceSquared(camera.x, camera.y, camera.z);
+        double distanceSqr = CENTROID.distanceSquared(camera.x, camera.y, camera.z);
         double maxDistance = ClientConfig.MAX_RENDER_DISTANCE.get();
         if (distanceSqr > maxDistance * maxDistance) {
             return;
         }
+        toLeaderFrame(be, partialTicks);
 
         StyleParams style = StyleTable.of(cluster.style);
         double length = lengthOf(cluster);
@@ -114,9 +123,9 @@ public final class RocketifyPlumeRenderer {
 
         ms.pushPose();
         try {
-            // The pose origin is the leader block's corner; the centroid is in the same frame-local space.
-            ms.translate(cluster.cx - pos.getX(), cluster.cy - pos.getY(), cluster.cz - pos.getZ());
-            ms.mulPose(PlumeFrame.axisRotation(cluster.ax, cluster.ay, cluster.az, ROTATION));
+            // The pose origin is the leader block's corner; the centroid is now in the same frame-local space.
+            ms.translate(CENTROID.x - pos.getX(), CENTROID.y - pos.getY(), CENTROID.z - pos.getZ());
+            ms.mulPose(PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION));
             SINK.begin(consumer, ms.last());
             BUILDER.build(shape, lod, time, SINK);
             if (depthPassActive()) {
@@ -125,6 +134,41 @@ public final class RocketifyPlumeRenderer {
         } finally {
             SINK.end();
             ms.popPose();
+        }
+    }
+
+    /**
+     * Writes the cluster's world centroid and unit axis for this frame into {@link #CENTROID} and {@link #AXIS},
+     * interpolated from the previous tick's values, so they move in step with the interpolated sublevel poses.
+     */
+    private static void interpolate(PlumeCluster c, float partialTicks) {
+        CENTROID.set(c.prevCx, c.prevCy, c.prevCz).lerp(LERP_TARGET.set(c.cx, c.cy, c.cz), partialTicks);
+        AXIS.set(c.prevAx, c.prevAy, c.prevAz).lerp(LERP_TARGET.set(c.ax, c.ay, c.az), partialTicks);
+        normalizeAxis();
+    }
+
+    /**
+     * Converts {@link #CENTROID} and {@link #AXIS} from world space into the leader's frame-local space, using the
+     * leader sublevel's render pose for this frame. Unchanged when the leader is not on a sublevel.
+     */
+    private static void toLeaderFrame(AbstractThrusterBlockEntity be, float partialTicks) {
+        ClientSubLevelAccess subLevel = Sable.HELPER.getContainingClient(be);
+        if (subLevel == null) {
+            return;
+        }
+        Pose3dc pose = subLevel.renderPose(partialTicks);
+        pose.transformPositionInverse(CENTROID);
+        pose.transformNormalInverse(AXIS);
+        normalizeAxis();
+    }
+
+    /** Normalizes {@link #AXIS}; a degenerate one (opposite axes lerped to zero) points straight down. */
+    private static void normalizeAxis() {
+        double length = AXIS.length();
+        if (length > 1e-9) {
+            AXIS.div(length);
+        } else {
+            AXIS.set(0, -1, 0);
         }
     }
 

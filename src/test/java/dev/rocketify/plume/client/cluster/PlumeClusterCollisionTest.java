@@ -26,6 +26,12 @@ class PlumeClusterCollisionTest {
         @Override public double dx() { return 0; }
         @Override public double dy() { return -1; }
         @Override public double dz() { return 0; }
+        @Override public double wx() { return 0; }
+        @Override public double wy() { return 0; }
+        @Override public double wz() { return 0; }
+        @Override public double wdx() { return 0; }
+        @Override public double wdy() { return -1; }
+        @Override public double wdz() { return 0; }
         @Override public int width() { return 1; }
         @Override public float power() { return 1; }
         @Override public PlumeStyle style() { return PlumeStyle.PLASMA; }

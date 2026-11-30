@@ -1,7 +1,6 @@
 package dev.rocketify.plume.client.collision;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
-import dev.propulsionteam.propulsionsimulated.content.thruster.SimulatedThrustAdapter;
 import dev.rocketify.plume.client.cluster.PlumeCluster;
 import dev.rocketify.plume.client.cluster.ThrusterPlumeSource;
 import dev.rocketify.plume.client.render.PlumeFrame;
@@ -29,9 +28,12 @@ import org.joml.Vector3f;
  * registry's per-tick hook, on the client thread. Results go into the cluster's collision fields, which the
  * renderer eases and draws.
  *
+ * <p>Rays start at the cluster's world-space centroid and run along its world-space axis, so a cluster spanning
+ * several sublevels casts once for all of them. A hit normal is brought into the leader's frame and then into
+ * plume-local space, matching how the renderer orients the plume.
+ *
  * <p>Scratch vectors are static and reused; each ray still allocates its {@link ClipContext} and {@link Vec3}s,
- * the CPS world projection allocates its result, and a hit allocates its normal. Casts happen only a few times
- * per second per cluster, so this stays small.
+ * and a hit allocates its normal. Casts happen only a few times per second per cluster, so this stays small.
  */
 public final class PlumeCollision {
     /** Centre ray plus four rim rays. */
@@ -41,7 +43,6 @@ public final class PlumeCollision {
     /** Rim rays are offset from the centre by this multiple of the cluster's base radius. */
     private static final double RIM_SCALE = 1.6;
 
-    private static final Vector3d ORIGIN_LOCAL = new Vector3d();
     private static final Vector3d AXIS_LOCAL = new Vector3d();
     private static final Vector3f PLUME_NORMAL = new Vector3f();
     private static final Quaternionf ROTATION = new Quaternionf();
@@ -90,24 +91,13 @@ public final class PlumeCollision {
     }
 
     private static void cast(PlumeCluster c, Level level, BlockPos pos, double length) {
-        ORIGIN_LOCAL.set(c.cx + c.ax * ORIGIN_OFFSET, c.cy + c.ay * ORIGIN_OFFSET, c.cz + c.az * ORIGIN_OFFSET);
-        AXIS_LOCAL.set(c.ax, c.ay, c.az);
-        SimulatedThrustAdapter.Projection projection =
-                SimulatedThrustAdapter.projectToWorld(level, pos, ORIGIN_LOCAL, AXIS_LOCAL);
-        Level world = projection.level();
-        Vec3 origin = projection.position();
-        Vec3 direction = projection.direction();
-
-        double dx = direction.x;
-        double dy = direction.y;
-        double dz = direction.z;
-        double dirLength = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (!(dirLength > 1e-9)) {
-            return;
-        }
-        dx /= dirLength;
-        dy /= dirLength;
-        dz /= dirLength;
+        // The cluster axis is a unit vector in world space.
+        double dx = c.ax;
+        double dy = c.ay;
+        double dz = c.az;
+        double originX = c.cx + dx * ORIGIN_OFFSET;
+        double originY = c.cy + dy * ORIGIN_OFFSET;
+        double originZ = c.cz + dz * ORIGIN_OFFSET;
 
         // Stable perpendicular basis: u = normalize(d x h), v = d x u, with h = +Y unless d is nearly vertical.
         boolean nearVertical = Math.abs(dy) >= 0.9;
@@ -128,12 +118,12 @@ public final class PlumeCollision {
         double nearest = Double.POSITIVE_INFINITY;
         Direction nearestFace = null;
         for (int i = 0; i < RAYS; i++) {
-            double ox = origin.x + (RIM_U[i] * ux + RIM_V[i] * vx) * rim;
-            double oy = origin.y + (RIM_U[i] * uy + RIM_V[i] * vy) * rim;
-            double oz = origin.z + (RIM_U[i] * uz + RIM_V[i] * vz) * rim;
+            double ox = originX + (RIM_U[i] * ux + RIM_V[i] * vx) * rim;
+            double oy = originY + (RIM_U[i] * uy + RIM_V[i] * vy) * rim;
+            double oz = originZ + (RIM_U[i] * uz + RIM_V[i] * vz) * rim;
             Vec3 start = new Vec3(ox, oy, oz);
             Vec3 end = new Vec3(ox + dx * length, oy + dy * length, oz + dz * length);
-            BlockHitResult result = world.clip(new ClipContext(start, end,
+            BlockHitResult result = level.clip(new ClipContext(start, end,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
             // A rim ray that starts inside a block (a neighbour of the nozzle) says nothing about the plume.
             if (result.getType() == HitResult.Type.MISS || (i > 0 && result.isInside())) {
@@ -154,10 +144,17 @@ public final class PlumeCollision {
             // Rays start ORIGIN_OFFSET out from the centroid, where the plume geometry begins.
             c.cutTarget = (float) (nearest + ORIGIN_OFFSET);
             SubLevel subLevel = Sable.HELPER.getContaining(level, pos);
+            Pose3dc pose = subLevel == null ? null : subLevel.logicalPose();
             Vec3 worldNormal = new Vec3(nearestFace.getStepX(), nearestFace.getStepY(), nearestFace.getStepZ());
-            Vec3 localNormal = toLocalNormal(subLevel == null ? null : subLevel.logicalPose(), worldNormal);
-            // Frame-local to plume-local: undo the renderer's axis rotation.
-            PlumeFrame.axisRotation(c.ax, c.ay, c.az, ROTATION).conjugate();
+            Vec3 localNormal = toLocalNormal(pose, worldNormal);
+            // Frame-local to plume-local: undo the renderer's axis rotation, which is built from the axis in the
+            // leader's frame.
+            AXIS_LOCAL.set(dx, dy, dz);
+            if (pose != null) {
+                pose.transformNormalInverse(AXIS_LOCAL);
+                AXIS_LOCAL.normalize();
+            }
+            PlumeFrame.axisRotation(AXIS_LOCAL.x, AXIS_LOCAL.y, AXIS_LOCAL.z, ROTATION).conjugate();
             PLUME_NORMAL.set((float) localNormal.x, (float) localNormal.y, (float) localNormal.z);
             ROTATION.transform(PLUME_NORMAL);
             c.hnx = PLUME_NORMAL.x;
