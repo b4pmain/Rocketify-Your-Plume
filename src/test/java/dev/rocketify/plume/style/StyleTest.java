@@ -10,12 +10,34 @@ class StyleTest {
     @Test
     void cycleForwardWraps() {
         assertEquals(PlumeStyle.TRADITIONAL, PlumeStyle.PLASMA.next());
-        assertEquals(PlumeStyle.PLASMA, PlumeStyle.VENT.next());
+        assertEquals(PlumeStyle.NONE, PlumeStyle.VENT.next());
+    }
+
+    @Test
+    void cycleIncludesNone() {
+        assertEquals(PlumeStyle.NONE, PlumeStyle.VENT.next());
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.NONE.next());
+        assertEquals(PlumeStyle.NONE, PlumeStyle.PLASMA.prev());
+        assertEquals(PlumeStyle.VENT, PlumeStyle.NONE.prev());
+    }
+
+    @Test
+    void byIdOutOfRangeFallsBack() {
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.byId(99));
+    }
+
+    @Test
+    void noneHasNoGeometry() {
+        StyleParams p = StyleTable.of(PlumeStyle.NONE);
+        assertEquals(0f, p.widthMul());
+        assertEquals(0f, p.lengthMul());
+        assertFalse(p.diamonds());
+        assertEquals(0f, p.bodyAlpha());
     }
 
     @Test
     void cycleBackwardWraps() {
-        assertEquals(PlumeStyle.VENT, PlumeStyle.PLASMA.prev());
+        assertEquals(PlumeStyle.NONE, PlumeStyle.PLASMA.prev());
     }
 
     @Test

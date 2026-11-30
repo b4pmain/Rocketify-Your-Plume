@@ -5,6 +5,7 @@
   "rocketify_plume.style.rcs": "RCS",
   "rocketify_plume.style.ion": "Ion",
   "rocketify_plume.style.vent": "Vent",
+  "rocketify_plume.style.none": "None",
   "rocketify_plume.message.style": "Plume style: %s",
   "rocketify_plume.message.override_off": "Rocketify override is off",
   "itemGroup.rocketify_plume.main": "Rocketify Plume"

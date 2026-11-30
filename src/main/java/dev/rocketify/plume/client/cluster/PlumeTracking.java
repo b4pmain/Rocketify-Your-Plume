@@ -3,6 +3,8 @@ package dev.rocketify.plume.client.cluster;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.client.PlumeActivity;
 import dev.rocketify.plume.config.SyncedServerValues;
+import dev.rocketify.plume.style.PlumeStyle;
+import dev.rocketify.plume.style.ThrusterStyles;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,14 +21,19 @@ public final class PlumeTracking {
      * the override on are tracked.
      */
     public static void track(AbstractThrusterBlockEntity be) {
-        if (!SyncedServerValues.overrideActive() || be.getLevel() != Minecraft.getInstance().level
-                || !PlumeActivity.isActive(be)) {
+        if (be.getLevel() != Minecraft.getInstance().level || !shouldTrack(SyncedServerValues.overrideActive(),
+                PlumeActivity.isActive(be), ThrusterStyles.effectiveStyle(be))) {
             return;
         }
         PlumeRegistry registry = PlumeRegistries.instance();
         if (registry.sourceForKey(be) == null) {
             registry.add(be, new ThrusterPlumeSource(be));
         }
+    }
+
+    /** NONE thrusters are never tracked: no plume, no cluster membership, no collision. */
+    public static boolean shouldTrack(boolean overrideOn, boolean active, PlumeStyle style) {
+        return overrideOn && active && style != PlumeStyle.NONE;
     }
 
     @Nullable

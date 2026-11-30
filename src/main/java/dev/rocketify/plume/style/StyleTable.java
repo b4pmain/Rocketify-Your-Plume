@@ -15,6 +15,8 @@ public final class StyleTable {
                 0xFFEAF2FF, 0xFF9EC4FF, 0xFF6C8CD0, 0, 0, 0.35f, 0.8f, false);
         TABLE[PlumeStyle.VENT.ordinal()] = new StyleParams(1f, 1f, ProfileKind.WIDENING, 2.5f, false,
                 0xFFF4F4F4, 0xFFE6E6E6, 0xFFCCCCCC, 0, 0, 0.45f, 0.4f, true);
+        TABLE[PlumeStyle.NONE.ordinal()] = new StyleParams(0f, 0f, ProfileKind.WIDENING, 1f, false,
+                0, 0, 0, 0, 0, 0f, 0f, false);
     }
 
     private StyleTable() {

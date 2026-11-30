@@ -12,4 +12,8 @@ class ApiMathTest {
     @Test void plasmaRadius()         { assertEquals(0.8, RocketifyPlumeApi.maxRadius(PlumeStyle.PLASMA, 1), 1e-6); }
     @Test void plasmaRadiusWidth2()   { assertEquals(1.6, RocketifyPlumeApi.maxRadius(PlumeStyle.PLASMA, 2), 1e-6); }
     @Test void ionRadius()            { assertEquals(0.48, RocketifyPlumeApi.maxRadius(PlumeStyle.ION, 1), 1e-6); }
+    @Test void noneHasNoPlume() {
+        assertEquals(0, RocketifyPlumeApi.length(1f, PlumeStyle.NONE, 1, 4, 20, 40), 1e-9);
+        assertEquals(0, RocketifyPlumeApi.maxRadius(PlumeStyle.NONE, 1), 1e-9);
+    }
 }

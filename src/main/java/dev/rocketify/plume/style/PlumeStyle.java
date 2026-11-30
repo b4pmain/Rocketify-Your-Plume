@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /** The selectable plume looks, in cycle order. */
 public enum PlumeStyle {
-    PLASMA, TRADITIONAL, RCS, ION, VENT;
+    PLASMA, TRADITIONAL, RCS, ION, VENT, NONE;
 
     private static final PlumeStyle[] VALUES = values();
 
