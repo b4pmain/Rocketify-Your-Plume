@@ -12,8 +12,10 @@ import net.minecraft.resources.ResourceLocation;
 public record ServerValuesPayload(boolean override, double minLength, double singleMax, double multiMax,
                                   double clusterMax)
         implements CustomPacketPayload {
+    // Rename this ID whenever the payload shape changes, and do not bump the registrar version in PlumeNetwork: a
+    // peer without the channel just has it dropped (it is optional), but a version mismatch disconnects the player.
     public static final Type<ServerValuesPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath(RocketifyPlume.MOD_ID, "server_values"));
+            new Type<>(ResourceLocation.fromNamespaceAndPath(RocketifyPlume.MOD_ID, "server_values_v2"));
 
     public static final StreamCodec<ByteBuf, ServerValuesPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, ServerValuesPayload::override,
