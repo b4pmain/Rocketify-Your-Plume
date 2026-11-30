@@ -197,8 +197,11 @@ public final class PlumeMath {
         return length * (1 - startT) * Math.tan(angleRad) / 2;
     }
 
-    /** Where the bend starts: {@link #BEND_TAIL_START} or the end of the last shock diamond if later, at most 0.95. */
+    /** Where the bend starts: {@link #BEND_TAIL_START} or the end of the last shock diamond if later, at most 0.95. NaN gives {@link #BEND_TAIL_START}. */
     public static double bendStartT(double lastDiamondEndT) {
+        if (Double.isNaN(lastDiamondEndT)) {
+            return BEND_TAIL_START;
+        }
         return Math.min(BEND_TAIL_START_MAX, Math.max(BEND_TAIL_START, lastDiamondEndT));
     }
 

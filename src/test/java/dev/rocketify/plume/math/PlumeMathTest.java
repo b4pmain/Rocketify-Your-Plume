@@ -130,15 +130,15 @@ class PlumeMathTest {
         assertTrue((PlumeMath.bendWeight(s + 2 * h, s) - PlumeMath.bendWeight(s + h, s)) / h < 1e-3, "zero slope at start");
     }
 
-    private static double u2(double t, double startT) { double u = (t - startT) / (1 - startT); return u * u; }
-
     @Test void bendTipAngle() {
         double len = 20, s = 0.7, angle = Math.toRadians(60);
         double a = PlumeMath.bendTipOffset(len, s, angle);
-        // Central difference of A*u^2 against axial distance; exact for a quadratic.
-        double h = 1e-4;
-        double slope = (a * u2(1 + h, s) - a * u2(1 - h, s)) / (2 * h * len);
-        assertEquals(1, PlumeMath.bendWeight(1, s), 1e-12);
+        // Second-order backward difference of the production offset curve at t = 1; exact for a quadratic.
+        double h = 1e-3;
+        double f1 = a * PlumeMath.bendWeight(1, s);
+        double f2 = a * PlumeMath.bendWeight(1 - h, s);
+        double f3 = a * PlumeMath.bendWeight(1 - 2 * h, s);
+        double slope = (3 * f1 - 4 * f2 + f3) / (2 * h * len);
         assertEquals(Math.tan(angle), slope, 1e-6);
     }
 
@@ -146,5 +146,6 @@ class PlumeMathTest {
         assertEquals(0.7, PlumeMath.bendStartT(0.4), 1e-9);
         assertEquals(0.8, PlumeMath.bendStartT(0.8), 1e-9);
         assertEquals(0.95, PlumeMath.bendStartT(0.99), 1e-9);
+        assertEquals(0.7, PlumeMath.bendStartT(Double.NaN), 0);
     }
 }
