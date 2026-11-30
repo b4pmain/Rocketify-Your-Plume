@@ -18,14 +18,19 @@ import java.util.Locale;
 public final class PlumeRenderTypes extends RenderType {
     public static final ResourceLocation STREAKS = texture("streaks");
     public static final ResourceLocation CLOUD = texture("cloud");
+    /** Opaque white, so a shaderpack program that discards low alpha still writes the depth hull. */
+    public static final ResourceLocation DEPTH = texture("depth");
 
     /** Indexed by [mode ordinal][0 = streaks, 1 = cloud]. */
     private static final RenderType[][] TYPES = new RenderType[RenderMode.values().length][2];
+    /** Depth-only hull types, indexed by mode ordinal. */
+    private static final RenderType[] DEPTH_TYPES = new RenderType[RenderMode.values().length];
 
     static {
         for (RenderMode mode : RenderMode.values()) {
             TYPES[mode.ordinal()][0] = create(mode, STREAKS, "streaks");
             TYPES[mode.ordinal()][1] = create(mode, CLOUD, "cloud");
+            DEPTH_TYPES[mode.ordinal()] = createDepth(mode);
         }
     }
 
@@ -40,19 +45,18 @@ public final class PlumeRenderTypes extends RenderType {
         return TYPES[mode.ordinal()][cloud ? 1 : 0];
     }
 
+    /**
+     * The depth-only type for this mode's plume hull: the mode's shader and vertex format, so Iris redirects it to
+     * the same shaderpack program, with colour writes masked off and no blending. The caller turns the depth
+     * mask on (see {@link #createDepth}).
+     */
+    public static RenderType depth(RenderMode mode) {
+        return DEPTH_TYPES[mode.ordinal()];
+    }
+
     private static RenderType create(RenderMode mode, ResourceLocation texture, String textureName) {
-        VertexFormat format = switch (mode) {
-            case BEACON -> DefaultVertexFormat.BLOCK;
-            case EYES -> DefaultVertexFormat.NEW_ENTITY;
-            case LIGHTNING -> DefaultVertexFormat.POSITION_COLOR;
-        };
-        ShaderStateShard shader = switch (mode) {
-            case BEACON -> RENDERTYPE_BEACON_BEAM_SHADER;
-            case EYES -> RENDERTYPE_EYES_SHADER;
-            case LIGHTNING -> RENDERTYPE_LIGHTNING_SHADER;
-        };
         CompositeState.CompositeStateBuilder state = CompositeState.builder()
-                .setShaderState(shader)
+                .setShaderState(shader(mode))
                 .setTextureState(mode == RenderMode.LIGHTNING ? NO_TEXTURE : new TextureStateShard(texture, false, false))
                 .setTransparencyState(LIGHTNING_TRANSPARENCY)
                 .setCullState(NO_CULL)
@@ -62,8 +66,44 @@ public final class PlumeRenderTypes extends RenderType {
             state.setLightmapState(NO_LIGHTMAP);
         }
         String name = "rocketify_plume_" + mode.name().toLowerCase(Locale.ROOT) + "_" + textureName;
-        return RenderType.create(name, format, VertexFormat.Mode.QUADS, 4096, false, true,
+        return RenderType.create(name, format(mode), VertexFormat.Mode.QUADS, 4096, false, true,
                 state.createCompositeState(false));
+    }
+
+    /**
+     * DEPTH_WRITE only masks colour; it does not turn depth writes on, so the caller must enable the depth mask
+     * when the stage it draws in has it off (AFTER_WEATHER does).
+     */
+    private static RenderType createDepth(RenderMode mode) {
+        CompositeState.CompositeStateBuilder state = CompositeState.builder()
+                .setShaderState(shader(mode))
+                .setTextureState(mode == RenderMode.LIGHTNING ? NO_TEXTURE : new TextureStateShard(DEPTH, false, false))
+                .setTransparencyState(NO_TRANSPARENCY)
+                .setCullState(NO_CULL)
+                .setWriteMaskState(DEPTH_WRITE)
+                .setOutputState(TRANSLUCENT_TARGET);
+        if (mode != RenderMode.EYES) {
+            state.setLightmapState(NO_LIGHTMAP);
+        }
+        String name = "rocketify_plume_" + mode.name().toLowerCase(Locale.ROOT) + "_depth";
+        return RenderType.create(name, format(mode), VertexFormat.Mode.QUADS, 4096, false, false,
+                state.createCompositeState(false));
+    }
+
+    private static VertexFormat format(RenderMode mode) {
+        return switch (mode) {
+            case BEACON -> DefaultVertexFormat.BLOCK;
+            case EYES -> DefaultVertexFormat.NEW_ENTITY;
+            case LIGHTNING -> DefaultVertexFormat.POSITION_COLOR;
+        };
+    }
+
+    private static ShaderStateShard shader(RenderMode mode) {
+        return switch (mode) {
+            case BEACON -> RENDERTYPE_BEACON_BEAM_SHADER;
+            case EYES -> RENDERTYPE_EYES_SHADER;
+            case LIGHTNING -> RENDERTYPE_LIGHTNING_SHADER;
+        };
     }
 
     private static ResourceLocation texture(String name) {

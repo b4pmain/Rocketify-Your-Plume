@@ -14,6 +14,9 @@ import dev.rocketify.plume.style.StyleTable;
  * <p>Textures are two-column atlases: the body, sheath, diamonds and splash sample u in [0, 0.5) (the flow
  * texture); the streak shell samples u in [0.5, 1) (sparse fast lines). Both halves repeat along v.
  *
+ * <p>{@link #buildDepthHull} emits only the outermost shell at the Lod (sheath, or body at FAR) and the splash,
+ * with exactly the geometry {@link #build} gives them.
+ *
  * <p>One instance owns its scratch arrays and is not thread-safe; {@link #build} does not allocate.
  */
 public final class PlumeMeshBuilder {
@@ -122,10 +125,46 @@ public final class PlumeMeshBuilder {
 
     /** Writes the plume mesh into {@code out} and returns the number of vertices written. */
     public int build(PlumeShape s, Lod lod, float timeSeconds, PlumeVertexSink out) {
+        if (!begin(s, timeSeconds, out)) {
+            return 0;
+        }
+        StyleParams style = s.style;
+        int written = bodyShell(lod);
+        if (style.streaks()) {
+            written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha() * STREAK_ALPHA);
+        }
+        if (lod != Lod.FAR) {
+            written += sheathShell(lod);
+            if (diamondCount > 0) {
+                diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
+                written += diamondVertices;
+            }
+        }
+        written += splashIfHit(lod);
+        end();
+        return written;
+    }
+
+    /**
+     * Writes only the outermost shell drawn at this Lod (the sheath, or the body at FAR) plus the splash when the
+     * plume hits, with the same geometry as {@link #build} for the same shape and time. Returns the vertex count.
+     */
+    public int buildDepthHull(PlumeShape s, Lod lod, float timeSeconds, PlumeVertexSink out) {
+        if (!begin(s, timeSeconds, out)) {
+            return 0;
+        }
+        int written = lod == Lod.FAR ? bodyShell(lod) : sheathShell(lod);
+        written += splashIfHit(lod);
+        end();
+        return written;
+    }
+
+    /** Sets the per-build state; false (and nothing set) when the shape draws nothing. */
+    private boolean begin(PlumeShape s, float timeSeconds, PlumeVertexSink out) {
         StyleParams style = s.style;
         float cutLength = Math.min(s.cut, s.length);
         if (style == null || s.length <= 0 || s.baseRadius <= 0 || cutLength <= 0) {
-            return 0;
+            return false;
         }
         diamondVertices = 0;
         shape = s;
@@ -139,27 +178,34 @@ public final class PlumeMeshBuilder {
         flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
         scroll = frac(flow); // the texture repeats, so only the fraction matters
         jitterFrame = (int) Math.floor(timeSeconds * JITTER_RATE);
+        return true;
+    }
 
-        float bodyAlpha = style.bodyAlpha() * s.brightness;
-        int written = shell(lod, SHELL_BODY, 1f, style.bodyArgb(), bodyAlpha);
-        if (style.streaks()) {
-            written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha * STREAK_ALPHA);
-        }
-        if (lod != Lod.FAR) {
-            written += shell(lod, SHELL_SHEATH, SHEATH_RADIUS, style.sheathArgb(), bodyAlpha * SHEATH_ALPHA);
-            if (diamondCount > 0) {
-                diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
-                written += diamondVertices;
-            }
-        }
-        if (s.hit && s.splashRadius > 0) {
-            // Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1.
-            float splashScale = Math.min(1f, style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
-            written += splash(lod, style.bodyArgb(), splashScale * s.brightness);
-        }
+    private void end() {
         shape = null;
         sink = null;
-        return written;
+    }
+
+    private float bodyAlpha() {
+        return shape.style.bodyAlpha() * shape.brightness;
+    }
+
+    private int bodyShell(Lod lod) {
+        return shell(lod, SHELL_BODY, 1f, shape.style.bodyArgb(), bodyAlpha());
+    }
+
+    private int sheathShell(Lod lod) {
+        return shell(lod, SHELL_SHEATH, SHEATH_RADIUS, shape.style.sheathArgb(), bodyAlpha() * SHEATH_ALPHA);
+    }
+
+    private int splashIfHit(Lod lod) {
+        if (!shape.hit || shape.splashRadius <= 0) {
+            return 0;
+        }
+        // Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1.
+        StyleParams style = shape.style;
+        float splashScale = Math.min(1f, style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
+        return splash(lod, style.bodyArgb(), splashScale * shape.brightness);
     }
 
     private int shell(Lod lod, int kind, float radiusMul, int argb, float alpha) {

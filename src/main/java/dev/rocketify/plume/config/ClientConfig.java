@@ -22,6 +22,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue MAX_RAYS_PER_TICK;
     public static final ModConfigSpec.DoubleValue SPLASH_SPREAD;
     public static final ModConfigSpec.IntValue SPLASH_MAX_RADIUS;
+    public static final ModConfigSpec.BooleanValue DEPTH_PASS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -71,6 +72,10 @@ public final class ClientConfig {
         SPLASH_MAX_RADIUS = b
                 .comment("Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash.")
                 .defineInRange("splashMaxRadius", 12, 0, 64);
+        DEPTH_PASS = b
+                .comment("Under an Iris shaderpack, also write each plume's outer hull to the depth buffer late in the frame,",
+                        "so deferred packs do not paint the sky over plumes. No effect without a shaderpack.")
+                .define("depthPass", true);
         SPEC = b.build();
     }
 

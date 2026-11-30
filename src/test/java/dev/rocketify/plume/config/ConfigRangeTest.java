@@ -31,6 +31,11 @@ class ConfigRangeTest {
     }
 
     @Test
+    void depthPassDefaultsOn() {
+        assertEquals(true, ClientConfig.DEPTH_PASS.getDefault());
+    }
+
+    @Test
     void newLengthKeysHaveRanges() {
         assertEquals(1.0, min(ServerConfig.SINGLE_ENGINE_MAX_LENGTH));
         assertEquals(200.0, max(ServerConfig.SINGLE_ENGINE_MAX_LENGTH));

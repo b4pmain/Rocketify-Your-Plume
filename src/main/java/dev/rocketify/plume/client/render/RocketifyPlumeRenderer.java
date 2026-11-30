@@ -1,7 +1,12 @@
 package dev.rocketify.plume.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.client.PlumeActivity;
 import dev.rocketify.plume.client.cluster.PlumeCluster;
@@ -19,11 +24,13 @@ import dev.ryanhcode.sable.Sable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -32,7 +39,10 @@ import org.joml.Vector3f;
  * Draws one Rocketify plume per thruster cluster, from the cluster's leader. Called from the CPS plume renderer,
  * so the pose is already at the leader block's corner, including Sable sublevel transforms.
  *
- * <p>Render thread only: the mesh builder, shape, sink and maths scratch objects are static and reused.
+ * <p>Under an Iris shaderpack, each plume's outer hull is also queued in camera-relative space and drawn depth-only
+ * at {@link #flushDepthHulls}, so a deferred pack does not classify the pixels behind the plume as sky.
+ *
+ * <p>Render thread only: the mesh builder, shape, sink, depth queue and maths scratch objects are static and reused.
  */
 public final class RocketifyPlumeRenderer {
     /** Game time is wrapped to one hour before the float conversion, so sub-tick precision holds in old worlds. */
@@ -45,6 +55,8 @@ public final class RocketifyPlumeRenderer {
     private static final PlumeMeshBuilder BUILDER = new PlumeMeshBuilder();
     private static final PlumeShape SHAPE = new PlumeShape();
     private static final Sink SINK = new Sink();
+    private static final PlumeDepthQueue DEPTH_QUEUE = new PlumeDepthQueue();
+    private static final float[] DEPTH_MATRIX = new float[16];
     private static final Quaternionf ROTATION = new Quaternionf();
     private static final Vector3d CENTROID = new Vector3d();
     private static final Vector3d WORLD_CENTROID = new Vector3d();
@@ -107,9 +119,80 @@ public final class RocketifyPlumeRenderer {
             ms.mulPose(PlumeFrame.axisRotation(cluster.ax, cluster.ay, cluster.az, ROTATION));
             SINK.begin(consumer, ms.last());
             BUILDER.build(shape, lod, time, SINK);
+            if (depthPassActive()) {
+                queueDepthHull(shape, lod, time, ms.last().pose());
+            }
         } finally {
             SINK.end();
             ms.popPose();
+        }
+    }
+
+    /** Depth hulls are queued only with a shaderpack active, and never from the shadow pass. */
+    private static boolean depthPassActive() {
+        return ClientConfig.DEPTH_PASS.get() && IrisCompat.shaderPackInUse() && !IrisCompat.isShadowPass();
+    }
+
+    /**
+     * Queues the plume's outer hull for the late depth pass. {@code pose} is the block-entity pose, which is
+     * camera-relative (it already holds any Sable sublevel transform), so the stored positions need only the
+     * stage's camera rotation and projection at flush.
+     */
+    private static void queueDepthHull(PlumeShape shape, Lod lod, float time, Matrix4f pose) {
+        DEPTH_QUEUE.setMatrix(pose.get(DEPTH_MATRIX));
+        BUILDER.buildDepthHull(shape, lod, time, DEPTH_QUEUE);
+    }
+
+    /** Drops queued depth hulls, so a frame that never reaches the flush cannot leak geometry into the next. */
+    public static void clearDepthHulls() {
+        DEPTH_QUEUE.beginFrame();
+    }
+
+    /**
+     * Draws this frame's queued hulls depth-only with the stage's camera rotation ({@code modelView}) and
+     * {@code projection}, then clears the queue. Draws nothing when nothing was queued (no shaderpack).
+     */
+    public static void flushDepthHulls(Matrix4f modelView, Matrix4f projection) {
+        int count = DEPTH_QUEUE.vertexCount();
+        if (count == 0) {
+            return;
+        }
+        try {
+            RenderType type = PlumeRenderTypes.depth(ClientConfig.RENDER_MODE.get());
+            BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, type.format());
+            float[] p = DEPTH_QUEUE.positions();
+            for (int i = 0; i < 3 * count; i += 3) {
+                // Opaque white at the texture centre; BufferBuilder skips elements the format lacks.
+                builder.addVertex(p[i], p[i + 1], p[i + 2])
+                        .setColor(0xFFFFFFFF)
+                        .setUv(0.5f, 0.5f)
+                        .setOverlay(OverlayTexture.NO_OVERLAY)
+                        .setLight(LightTexture.FULL_BRIGHT)
+                        .setNormal(0f, 1f, 0f);
+            }
+            MeshData mesh = builder.build();
+            if (mesh == null) {
+                return;
+            }
+            Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
+            modelViewStack.pushMatrix();
+            modelViewStack.set(modelView);
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.backupProjectionMatrix();
+            RenderSystem.setProjectionMatrix(projection, RenderSystem.getVertexSorting());
+            // The DEPTH_WRITE shard only masks colour, and AFTER_WEATHER runs with depth writes off outside
+            // Fabulous (shaderpacks always are), so turn them on for the hull and restore the stage's mask after.
+            RenderSystem.depthMask(true);
+            try {
+                type.draw(mesh);
+            } finally {
+                RenderSystem.depthMask(Minecraft.useShaderTransparency());
+                RenderSystem.restoreProjectionMatrix();
+                modelViewStack.popMatrix();
+                RenderSystem.applyModelViewMatrix();
+            }
+        } finally {
+            DEPTH_QUEUE.beginFrame();
         }
     }
 

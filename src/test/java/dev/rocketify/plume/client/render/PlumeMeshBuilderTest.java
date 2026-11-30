@@ -429,6 +429,66 @@ class PlumeMeshBuilderTest {
         }
     }
 
+    private Recorder recordDepthHull(PlumeShape s, Lod lod, float time) {
+        Recorder r = new Recorder();
+        int written = builder.buildDepthHull(s, lod, time, r);
+        assertEquals(r.vertices.size(), written, "buildDepthHull() must return the number of vertices written");
+        return r;
+    }
+
+    private static void assertSamePositions(List<V> expected, List<V> actual, String what) {
+        assertEquals(expected.size(), actual.size(), what + " vertex count");
+        for (int i = 0; i < expected.size(); i++) {
+            V e = expected.get(i);
+            V a = actual.get(i);
+            assertEquals(e.x(), a.x(), what + " x at " + i);
+            assertEquals(e.y(), a.y(), what + " y at " + i);
+            assertEquals(e.z(), a.z(), what + " z at " + i);
+        }
+    }
+
+    @Test
+    void depthHullIsOutermostShell() {
+        int splash = 3 * Lod.NEAR.segments * 4;
+        for (PlumeStyle style : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            // Time 2.3 s puts the tail jitter on a non-zero frame, so the sheath's own jitter key is exercised.
+            PlumeShape s = hitShape(style, 20, 9);
+            List<V> all = record(s, Lod.NEAR, 2.3f).vertices;
+            List<V> hull = recordDepthHull(s, Lod.NEAR, 2.3f).vertices;
+            assertEquals(shellVertices(Lod.NEAR) + splash, hull.size(), style + ": sheath + splash");
+            int sheathIndex = StyleTable.of(style).streaks() ? 2 : 1;
+            assertSamePositions(shellSlice(all, Lod.NEAR, sheathIndex), hull.subList(0, shellVertices(Lod.NEAR)),
+                    style + " sheath");
+            assertSamePositions(all.subList(all.size() - splash, all.size()),
+                    hull.subList(shellVertices(Lod.NEAR), hull.size()), style + " splash");
+        }
+    }
+
+    @Test
+    void depthHullWithoutHitHasNoSplash() {
+        PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
+        List<V> all = record(s, Lod.MID, 1.1f).vertices;
+        List<V> hull = recordDepthHull(s, Lod.MID, 1.1f).vertices;
+        assertSamePositions(shellSlice(all, Lod.MID, 2), hull, "MID sheath");
+    }
+
+    @Test
+    void depthHullIsBodyAtFar() {
+        PlumeShape s = hitShape(PlumeStyle.PLASMA, 20, 9);
+        int splash = 3 * Lod.FAR.segments * 4;
+        List<V> all = record(s, Lod.FAR, 0.8f).vertices;
+        List<V> hull = recordDepthHull(s, Lod.FAR, 0.8f).vertices;
+        assertEquals(shellVertices(Lod.FAR) + splash, hull.size(), "FAR: body + splash");
+        assertSamePositions(shellSlice(all, Lod.FAR, 0), hull.subList(0, shellVertices(Lod.FAR)), "FAR body");
+        assertSamePositions(all.subList(all.size() - splash, all.size()),
+                hull.subList(shellVertices(Lod.FAR), hull.size()), "FAR splash");
+    }
+
+    @Test
+    void depthHullEmptyForInvalidShape() {
+        assertEquals(0, recordDepthHull(shape(PlumeStyle.PLASMA, 0, 0), Lod.NEAR, 0).vertices.size());
+    }
+
     @Test
     void lodForDistanceToleratesSwappedThresholds() {
         assertEquals(Lod.NEAR, Lod.forDistance(10, 48, 128));

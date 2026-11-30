@@ -4,6 +4,8 @@ import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.client.cluster.PlumeRegistries;
 import dev.rocketify.plume.client.cluster.PlumeTracking;
 import dev.rocketify.plume.client.collision.RayBudget;
+import dev.rocketify.plume.client.render.RocketifyPlumeRenderer;
+import dev.rocketify.plume.compat.IrisCompat;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.config.SyncedServerValues;
 import net.minecraft.client.Minecraft;
@@ -12,11 +14,22 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
-/** Client bootstrap: plume tracking, the collision ray budget, and the cluster registry's tick and reset events. */
+/**
+ * Client bootstrap: plume tracking, the collision ray budget, the cluster registry's tick and reset events, and the
+ * shaderpack depth pass.
+ */
 public final class RocketifyPlumeClient {
+    /**
+     * Where queued plume hulls are drawn depth-only. Not AFTER_LEVEL: NeoForge fires it from GameRenderer after
+     * LevelRenderer.renderLevel returns, and Iris runs its composite passes at that method's RETURN, so depth
+     * written there is too late. AFTER_WEATHER is the last stage inside renderLevel.
+     */
+    private static final RenderLevelStageEvent.Stage DEPTH_STAGE = RenderLevelStageEvent.Stage.AFTER_WEATHER;
+
     private RocketifyPlumeClient() {
     }
 
@@ -26,6 +39,7 @@ public final class RocketifyPlumeClient {
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onLevelUnload);
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onLoggingOut);
+        NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onRenderLevelStage);
         modBus.addListener(RocketifyPlumeClient::onConfigReload);
         // Server values pushed mid-session (override toggled, lengths changed) rebuild the plumes like a reload.
         SyncedServerValues.setChangeListener(RocketifyPlumeClient::clearRegistryOnClientThread);
@@ -40,6 +54,19 @@ public final class RocketifyPlumeClient {
         ClientLevel level = Minecraft.getInstance().level;
         if (level != null) {
             PlumeRegistries.instance().tick(level.getGameTime());
+        }
+    }
+
+    /** Clears the depth queue at frame start (AFTER_SKY) and flushes it late in the frame. Never in the shadow pass. */
+    private static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (IrisCompat.isShadowPass()) {
+            return;
+        }
+        RenderLevelStageEvent.Stage stage = event.getStage();
+        if (stage == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            RocketifyPlumeRenderer.clearDepthHulls();
+        } else if (stage == DEPTH_STAGE) {
+            RocketifyPlumeRenderer.flushDepthHulls(event.getModelViewMatrix(), event.getProjectionMatrix());
         }
     }
 
