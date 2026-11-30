@@ -9,7 +9,8 @@
   "client": [
     "client.ThrusterPlumeRendererMixin",
     "client.SafeBlockEntityRendererMixin",
-    "client.LiquidVectorThrusterRendererMixin"
+    "client.LiquidVectorThrusterRendererMixin",
+    "client.ThrusterRendererViewMixin"
   ],
   "injectors": {
     "defaultRequire": 1

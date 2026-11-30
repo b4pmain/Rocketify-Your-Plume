@@ -15,8 +15,9 @@ class ConfigRangeTest {
     }
 
     @Test
-    void maxRenderDistanceCappedAtCpsViewDistance() {
-        assertEquals(256, max(ClientConfig.MAX_RENDER_DISTANCE));
+    void renderDistanceRange() {
+        assertEquals(16, min(ClientConfig.MAX_RENDER_DISTANCE));
+        assertEquals(16384, max(ClientConfig.MAX_RENDER_DISTANCE));
         assertEquals(256, ClientConfig.MAX_RENDER_DISTANCE.getDefault());
     }
 

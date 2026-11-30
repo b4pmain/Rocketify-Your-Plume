@@ -30,9 +30,10 @@ public final class ClientConfig {
                 .comment("Render type used for plume geometry: BEACON, EYES or LIGHTNING.")
                 .defineEnum("renderMode", RenderMode.BEACON);
         MAX_RENDER_DISTANCE = b
-                .comment("Maximum distance, in blocks, at which plumes are rendered. Capped at 256, the CPS thruster",
-                        "renderers' view distance: block entities farther away are not rendered at all.")
-                .defineInRange("maxRenderDistance", 256, 16, 256);
+                .comment("Maximum distance, in blocks, at which plumes are rendered. Thruster renderers' view distance is raised",
+                        "to match while the override is on. Block entities still only exist inside loaded chunks or",
+                        "sublevels, so plumes beyond that range cannot render.")
+                .defineInRange("maxRenderDistance", 256, 16, 16384);
         LOD_NEAR = b
                 .comment("Level-of-detail near threshold, in blocks. Closer than this uses full detail.")
                 .defineInRange("lodNear", 48, 8, 512);
