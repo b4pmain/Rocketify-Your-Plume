@@ -3,8 +3,13 @@ package dev.rocketify.plume.network;
 import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.config.ServerConfig;
 import dev.rocketify.plume.config.SyncedServerValues;
+import dev.rocketify.plume.item.RocketifyPlumeItem;
+import dev.rocketify.plume.registry.ModDataComponents;
+import dev.rocketify.plume.registry.ModItems;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
@@ -35,7 +40,17 @@ public final class PlumeNetwork {
     private static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         // Optional: the login config sync already carries these values, so a peer without the channel still works.
         event.registrar(VERSION).optional()
-                .playToClient(ServerValuesPayload.TYPE, ServerValuesPayload.STREAM_CODEC, PlumeNetwork::handle);
+                .playToClient(ServerValuesPayload.TYPE, ServerValuesPayload.STREAM_CODEC, PlumeNetwork::handle)
+                .playToServer(SelectStylePayload.TYPE, SelectStylePayload.STREAM_CODEC, PlumeNetwork::handleSelectStyle);
+    }
+
+    /** Runs on the server main thread. Only a player holding the tool can change its selection. */
+    private static void handleSelectStyle(SelectStylePayload payload, IPayloadContext context) {
+        Player player = context.player();
+        ItemStack stack = player.getMainHandItem();
+        if (stack.is(ModItems.ROCKETIFY_PLUME.get())) {
+            stack.set(ModDataComponents.SELECTED_STYLE.get(), payload.style());
+        }
     }
 
     /** Runs on the client main thread (the registrar's default). */

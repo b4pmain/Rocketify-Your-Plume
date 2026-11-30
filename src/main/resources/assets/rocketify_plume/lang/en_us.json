@@ -1,5 +1,6 @@
 {
   "item.rocketify_plume.rocketify_plume": "Rocketify Plume",
+  "item.rocketify_plume.rocketify_plume.tooltip": "Alt + scroll to choose a style; right-click a thruster to apply",
   "rocketify_plume.style.plasma": "Plasma",
   "rocketify_plume.style.traditional": "Traditional",
   "rocketify_plume.style.rcs": "RCS",

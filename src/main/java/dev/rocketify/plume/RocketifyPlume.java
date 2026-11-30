@@ -11,6 +11,7 @@ import dev.rocketify.plume.client.RocketifyPlumeClient;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.config.ServerConfig;
 import dev.rocketify.plume.network.PlumeNetwork;
+import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.registry.ModItems;
 
 @Mod(RocketifyPlume.MOD_ID)
@@ -26,6 +27,7 @@ public class RocketifyPlume {
     public RocketifyPlume(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+        ModDataComponents.register(modBus);
         ModItems.register(modBus);
         PlumeNetwork.init(modBus);
         // RocketifyPlumeClient is only resolved when this line runs, which never happens on a dedicated server.

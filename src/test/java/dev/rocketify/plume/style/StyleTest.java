@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
 import org.junit.jupiter.api.Test;
 
 class StyleTest {
@@ -111,5 +113,44 @@ class StyleTest {
         assertFalse(StyleTable.of(PlumeStyle.NONE).streaks());
         assertEquals(0xFFFF9A3C, StyleTable.of(PlumeStyle.PLASMA).streakArgbA());
         assertEquals(0xFFB070FF, StyleTable.of(PlumeStyle.PLASMA).streakArgbB());
+    }
+
+    @Test
+    void cycleWraps() {
+        assertEquals(PlumeStyle.NONE, PlumeStyle.cycle(PlumeStyle.PLASMA, -1));
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.cycle(PlumeStyle.NONE, 1));
+        assertEquals(PlumeStyle.VENT, PlumeStyle.cycle(PlumeStyle.RCS, 2));
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.cycle(PlumeStyle.PLASMA, 12));
+        assertEquals(PlumeStyle.NONE, PlumeStyle.cycle(PlumeStyle.PLASMA, -13));
+    }
+
+    @Test
+    void codecRoundTrip() {
+        for (PlumeStyle s : PlumeStyle.values()) {
+            var json = PlumeStyle.CODEC.encodeStart(JsonOps.INSTANCE, s).getOrThrow();
+            assertEquals(new JsonPrimitive(s.name().toLowerCase(java.util.Locale.ROOT)), json);
+            assertEquals(s, PlumeStyle.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        }
+    }
+
+    @Test
+    void codecUnknownNameFallsBackToPlasma() {
+        assertEquals(PlumeStyle.PLASMA,
+                PlumeStyle.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("bogus")).getOrThrow());
+    }
+
+    @Test
+    void streamCodecRoundTripAndClamp() {
+        for (PlumeStyle s : PlumeStyle.values()) {
+            var buf = io.netty.buffer.Unpooled.buffer();
+            PlumeStyle.STREAM_CODEC.encode(buf, s);
+            assertEquals(s, PlumeStyle.STREAM_CODEC.decode(buf));
+        }
+        var bad = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.network.VarInt.write(bad, 99);
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.STREAM_CODEC.decode(bad));
+        var neg = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.network.VarInt.write(neg, -5);
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.STREAM_CODEC.decode(neg));
     }
 }

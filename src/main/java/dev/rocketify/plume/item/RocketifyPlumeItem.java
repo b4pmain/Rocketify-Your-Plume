@@ -2,24 +2,40 @@ package dev.rocketify.plume.item;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.config.ServerConfig;
+import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.mixin.ThrusterControllerAccessor;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.RocketifyStyleHolder;
-import dev.rocketify.plume.style.ThrusterStyles;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
+import java.util.List;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Right-click a CPS thruster to cycle its plume style; shift-click cycles backwards. */
+/** Right-click a CPS thruster to apply the style selected on this tool (chosen with the Alt+scroll picker). */
 public class RocketifyPlumeItem extends Item {
     public RocketifyPlumeItem(Properties properties) {
         super(properties);
+    }
+
+    /** The style stored on the tool; a stack with no component (or any other item) reads as PLASMA. */
+    public static PlumeStyle selectedStyle(ItemStack stack) {
+        return stack.getOrDefault(ModDataComponents.SELECTED_STYLE.get(), PlumeStyle.PLASMA);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip,
+                                TooltipFlag flag) {
+        tooltip.add(Component.translatable("item.rocketify_plume.rocketify_plume.tooltip")
+                .withStyle(ChatFormatting.GRAY));
     }
 
     @Override
@@ -48,8 +64,7 @@ public class RocketifyPlumeItem extends Item {
             }
             return InteractionResult.FAIL;
         }
-        PlumeStyle current = ThrusterStyles.effectiveStyle(be);
-        PlumeStyle next = player != null && player.isShiftKeyDown() ? current.prev() : current.next();
+        PlumeStyle next = selectedStyle(ctx.getItemInHand());
         ((RocketifyStyleHolder) be).rocketify$setStyle(next);
         be.setChanged();
         BlockState state = be.getBlockState();
