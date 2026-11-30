@@ -89,7 +89,7 @@ public final class ClientConfig {
                 .define("plumeBend", true);
         BEND_MAX_ANGLE_DEG = b
                 .comment("Largest angle, in degrees, the tail of a plume can bend away from its axis.")
-                .defineInRange("bendMaxAngleDeg", 60.0, 0.0, 80.0);
+                .defineInRange("bendMaxAngleDeg", 70.0, 0.0, 85.0);
         SPEC = b.build();
     }
 

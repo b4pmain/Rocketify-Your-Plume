@@ -101,24 +101,24 @@ class PlumeMathTest {
     }
 
     @Test void bendStrengthBand() {
-        assertEquals(0, PlumeMath.bendStrength(30, 1), 1e-9);
-        assertEquals(1, PlumeMath.bendStrength(100, 1), 1e-9);
+        assertEquals(0, PlumeMath.bendStrength(8, 1), 1e-9);
+        assertEquals(1, PlumeMath.bendStrength(45, 1), 1e-9);
         assertEquals(1, PlumeMath.bendStrength(200, 1), 1e-9);
-        assertEquals(0.5, PlumeMath.bendStrength(65, 1), 1e-9);
-        assertEquals(0, PlumeMath.bendStrength(20, 1), 1e-9);
+        assertEquals(0.5, PlumeMath.bendStrength(26.5, 1), 1e-9);
+        assertEquals(0, PlumeMath.bendStrength(5, 1), 1e-9);
     }
 
     @Test void bendStrengthClusterScale() {
-        assertEquals(0.5, PlumeMath.bendStrength(100, 4), 1e-9);
-        assertEquals(1, PlumeMath.bendStrength(100, 0.5), 1e-9);
+        assertEquals(1 / Math.pow(4, 0.25), PlumeMath.bendStrength(45, 4), 1e-9);
+        assertEquals(1, PlumeMath.bendStrength(45, 0.5), 1e-9);
     }
 
     @Test void bendStrengthNaN() { assertEquals(0, PlumeMath.bendStrength(Double.NaN, 1), 0); }
 
     @Test void bendWeightShape() {
-        double s = 0.7;
+        double s = PlumeMath.BEND_TAIL_START;
         assertEquals(0, PlumeMath.bendWeight(s, s), 0);
-        assertEquals(0, PlumeMath.bendWeight(0.3, s), 0);
+        assertEquals(0, PlumeMath.bendWeight(0.1, s), 0);
         assertEquals(1, PlumeMath.bendWeight(1, s), 1e-9);
         double prev = 0;
         for (int i = 0; i <= 100; i++) {
@@ -131,7 +131,7 @@ class PlumeMathTest {
     }
 
     @Test void bendTipAngle() {
-        double len = 20, s = 0.7, angle = Math.toRadians(60);
+        double len = 20, s = PlumeMath.BEND_TAIL_START, angle = Math.toRadians(70);
         double a = PlumeMath.bendTipOffset(len, s, angle);
         // Second-order backward difference of the production offset curve at t = 1; exact for a quadratic.
         double h = 1e-3;
@@ -143,10 +143,9 @@ class PlumeMathTest {
     }
 
     @Test void bendStartTFloor() {
-        assertEquals(0.7, PlumeMath.bendStartT(0.4), 1e-9);
-        assertEquals(0.8, PlumeMath.bendStartT(0.8), 1e-9);
-        assertEquals(0.95, PlumeMath.bendStartT(0.99), 1e-9);
-        assertEquals(0.7, PlumeMath.bendStartT(Double.NaN), 0);
+        assertEquals(0.25, PlumeMath.bendStartT(0.1), 1e-9);
+        assertEquals(0.25, PlumeMath.bendStartT(0.6), 1e-9);
+        assertEquals(0.25, PlumeMath.bendStartT(Double.NaN), 0);
     }
 
     @Test

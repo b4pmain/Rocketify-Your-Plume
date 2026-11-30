@@ -59,8 +59,8 @@ class ConfigRangeTest {
     @Test
     void bendConfig() {
         assertEquals(true, ClientConfig.PLUME_BEND.getDefault());
-        assertEquals(60.0, ClientConfig.BEND_MAX_ANGLE_DEG.getDefault());
+        assertEquals(70.0, ClientConfig.BEND_MAX_ANGLE_DEG.getDefault());
         assertEquals(0.0, min(ClientConfig.BEND_MAX_ANGLE_DEG));
-        assertEquals(80.0, max(ClientConfig.BEND_MAX_ANGLE_DEG));
+        assertEquals(85.0, max(ClientConfig.BEND_MAX_ANGLE_DEG));
     }
 }

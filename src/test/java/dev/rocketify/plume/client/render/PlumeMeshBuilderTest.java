@@ -568,8 +568,9 @@ class PlumeMeshBuilderTest {
     }
 
     @Test
-    void diamondsStayStraight() {
+    void diamondsFollowBendPastStart() {
         double startT = plasmaStartT(20);
+        double tip = PlumeMath.bendTipOffset(20, startT, BEND_ANGLE);
         double[] c = new double[8], h = new double[8], r = new double[8], a = new double[8];
         int n = PlumeMath.diamondCells(20, 0.4, 20, 8, c, h, r, a);
         assertTrue(n >= 2);
@@ -579,9 +580,16 @@ class PlumeMeshBuilderTest {
         List<V> bentDiamonds = bentAll.subList(3 * shellVertices(Lod.NEAR), bentAll.size());
         assertEquals(n * 64, bentDiamonds.size());
         for (int i = 0; i < n; i++) {
-            assertTrue(c[i] <= startT, "diamond " + i + " centred before the bend start");
-            assertEquals(straight.subList(64 * i, 64 * (i + 1)), bentDiamonds.subList(64 * i, 64 * (i + 1)),
-                    "diamond " + i);
+            List<V> sSlice = straight.subList(64 * i, 64 * (i + 1));
+            List<V> bSlice = bentDiamonds.subList(64 * i, 64 * (i + 1));
+            if (c[i] + h[i] <= startT) {
+                assertEquals(sSlice, bSlice, "diamond " + i + " before bend start stays straight");
+            } else {
+                // Equator vertices sit at index 2 and 3 of the first quad; check their x shift matches bendOffset(c[i]).
+                double expected = tip * PlumeMath.bendWeight(c[i], startT);
+                assertEquals(expected, bSlice.get(2).x() - sSlice.get(2).x(), 1e-3,
+                        "diamond " + i + " equator follows bend");
+            }
         }
     }
 

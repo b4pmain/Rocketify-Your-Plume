@@ -157,24 +157,23 @@ public final class PlumeMath {
         return Math.toDegrees(Math.atan2(maxRadius, Math.max(length, 1e-6)));
     }
 
-    /** Sideways speed (blocks/s) where the plume tail starts to bend. */
-    public static final double BEND_SPEED_MIN = 30;
+    /** Sideways speed (blocks/s) where the plume starts to bend. */
+    public static final double BEND_SPEED_MIN = 8;
     /** Sideways speed (blocks/s) at which the bend reaches full strength. */
-    public static final double BEND_SPEED_MAX = 100;
-    /** Earliest fraction of the plume length where the bend begins. */
-    public static final double BEND_TAIL_START = 0.7;
-    private static final double BEND_TAIL_START_MAX = 0.95;
+    public static final double BEND_SPEED_MAX = 45;
+    /** Fraction of the plume length where the bend begins (leaving the remaining 3/4 = 6/8 of the plume to curve). */
+    public static final double BEND_TAIL_START = 0.25;
 
     /**
      * Bend strength in [0,1] for a sideways speed: smoothstep over [{@link #BEND_SPEED_MIN},
-     * {@link #BEND_SPEED_MAX}], divided by the square root of the cluster size (floored at 1 engine-equivalent)
-     * so big clusters bend less. NaN gives 0.
+     * {@link #BEND_SPEED_MAX}], divided by the fourth root of the cluster size (floored at 1 engine-equivalent)
+     * so larger clusters feel heavier without becoming rigid. NaN gives 0.
      */
     public static double bendStrength(double perpSpeed, double engineEquivalent) {
         if (Double.isNaN(perpSpeed) || Double.isNaN(engineEquivalent)) {
             return 0;
         }
-        return smoothstep(BEND_SPEED_MIN, BEND_SPEED_MAX, perpSpeed) / Math.sqrt(Math.max(1, engineEquivalent));
+        return smoothstep(BEND_SPEED_MIN, BEND_SPEED_MAX, perpSpeed) / Math.pow(Math.max(1, engineEquivalent), 0.25);
     }
 
     /**
@@ -205,12 +204,9 @@ public final class PlumeMath {
         return length * (1 - startT) * Math.tan(angleRad) / 2;
     }
 
-    /** Where the bend starts: {@link #BEND_TAIL_START} or the end of the last shock diamond if later, at most 0.95. NaN gives {@link #BEND_TAIL_START}. */
+    /** Where the bend starts: {@link #BEND_TAIL_START} (first quarter straight, remaining 3/4 curves). */
     public static double bendStartT(double lastDiamondEndT) {
-        if (Double.isNaN(lastDiamondEndT)) {
-            return BEND_TAIL_START;
-        }
-        return Math.min(BEND_TAIL_START_MAX, Math.max(BEND_TAIL_START, lastDiamondEndT));
+        return BEND_TAIL_START;
     }
 
     private static double smoothstep(double a, double b, double x) {

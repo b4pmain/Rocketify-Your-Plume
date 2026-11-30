@@ -346,14 +346,24 @@ public final class PlumeMeshBuilder {
             float yc = (float) -centre;
             float yFront = (float) (-centre + halfLength);
             float yBack = (float) (-centre - halfLength);
-            // A diamond centred past the bend start moves with the shell at its centre; earlier ones never move.
-            boolean shifted = bending && diamondT[i] > bendStart;
-            float ox = 0;
-            float oz = 0;
+            // Shift diamond tips and equator along the bent centreline once past bendStart.
+            double tFront = diamondT[i] - diamondHalfT[i];
+            double tCenter = diamondT[i];
+            double tBack = diamondT[i] + diamondHalfT[i];
+            boolean shifted = bending && tBack > bendStart;
+            float ox = 0, oz = 0;
+            float oxFront = 0, ozFront = 0;
+            float oxBack = 0, ozBack = 0;
             if (shifted) {
-                double offset = bendOffset(diamondT[i]);
-                ox = (float) (offset * bendDirX);
-                oz = (float) (offset * bendDirZ);
+                double oCenter = bendOffset(tCenter);
+                ox = (float) (oCenter * bendDirX);
+                oz = (float) (oCenter * bendDirZ);
+                double oFront = bendOffset(tFront);
+                oxFront = (float) (oFront * bendDirX);
+                ozFront = (float) (oFront * bendDirZ);
+                double oBack = bendOffset(tBack);
+                oxBack = (float) (oBack * bendDirX);
+                ozBack = (float) (oBack * bendDirZ);
             }
             for (int j = 0; j < DIAMOND_SEGMENTS; j++) {
                 float x0 = re * DIAMOND_COS[j];
@@ -366,15 +376,15 @@ public final class PlumeMeshBuilder {
                     x1 += ox;
                     z1 += oz;
                 }
-                sink.vertex(ox, yFront, oz, tip, DIAMOND_U, DIAMOND_V);
-                sink.vertex(ox, yFront, oz, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(oxFront, yFront, ozFront, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(oxFront, yFront, ozFront, tip, DIAMOND_U, DIAMOND_V);
                 sink.vertex(x1, yc, z1, equator, DIAMOND_U, DIAMOND_V);
                 sink.vertex(x0, yc, z0, equator, DIAMOND_U, DIAMOND_V);
 
                 sink.vertex(x0, yc, z0, equator, DIAMOND_U, DIAMOND_V);
                 sink.vertex(x1, yc, z1, equator, DIAMOND_U, DIAMOND_V);
-                sink.vertex(ox, yBack, oz, tip, DIAMOND_U, DIAMOND_V);
-                sink.vertex(ox, yBack, oz, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(oxBack, yBack, ozBack, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(oxBack, yBack, ozBack, tip, DIAMOND_U, DIAMOND_V);
             }
             written += 2 * DIAMOND_SEGMENTS * 4;
         }

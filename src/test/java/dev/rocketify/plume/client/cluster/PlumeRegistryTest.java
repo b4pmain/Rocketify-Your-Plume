@@ -621,7 +621,7 @@ class PlumeRegistryTest {
         FakeSource s = new FakeSource(1, 0, 0);
         registry.add(s);
         registry.tick(1);
-        s.wx += 1;
+        s.wx += 0.25; // 5 blocks/s, below BEND_SPEED_MIN (8)
         registry.tick(2);
         assertEquals(0.0, bendMagnitude(registry.clusterFor(s)), 0.0);
     }
@@ -657,8 +657,9 @@ class PlumeRegistryTest {
         registry.tick(2);
         PlumeCluster c = registry.clusterFor(s[0]);
         assertEquals(4, c.count);
-        assertEquals(0.5, bendMagnitude(c), 1e-9);
-        assertEquals(-0.5, c.bendTx, 1e-9);
+        double expected = 1 / Math.pow(4, 0.25);
+        assertEquals(expected, bendMagnitude(c), 1e-9);
+        assertEquals(-expected, c.bendTx, 1e-9);
     }
 
     @Test
