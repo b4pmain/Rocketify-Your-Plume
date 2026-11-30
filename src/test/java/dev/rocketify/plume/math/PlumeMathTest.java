@@ -22,7 +22,7 @@ class PlumeMathTest {
     @Test void hardCap()              { assertEquals(200, PlumeMath.plumeLength(1, 4, 200, 1.5), 1e-9); }
     @Test void powerScales()          { assertEquals(4, PlumeMath.plumeLength(1 / 15.0, 4, 20, 1), 1e-9); }
     @Test void engineBaseMaxPicksByWidth() { assertEquals(20, PlumeMath.engineBaseMax(1, 20, 40), 1e-9); assertEquals(40, PlumeMath.engineBaseMax(2, 20, 40), 1e-9); assertEquals(40, PlumeMath.engineBaseMax(3, 20, 40), 1e-9); }
-    @Test void profileEndpoints()     { assertEquals(1, PlumeMath.diamondProfile(0), 1e-9); assertEquals(2, PlumeMath.diamondProfile(1.0/3), 1e-9); assertEquals(1, PlumeMath.diamondProfile(1), 1e-9); }
+    @Test void diamondProfilePeak14() { assertEquals(1, PlumeMath.diamondProfile(0), 1e-9); assertEquals(1.4, PlumeMath.diamondProfile(1.0/3), 1e-9); assertEquals(1, PlumeMath.diamondProfile(1), 1e-9); }
     @Test void wideningEnds()         { assertEquals(1, PlumeMath.wideningProfile(0, 2), 1e-9); assertEquals(2, PlumeMath.wideningProfile(1, 2), 1e-9); }
     @Test void splashClamped()        { assertEquals(12, PlumeMath.splashRadius(0.8, 100, 0.35, 12), 1e-9); assertEquals(0.8 + 3.5, PlumeMath.splashRadius(0.8, 10, 0.35, 12), 1e-9); }
     @Test void splashZeroMaxMeansNoSplash() { assertEquals(0, PlumeMath.splashRadius(0.8, 10, 0.35, 0), 1e-9); assertEquals(0, PlumeMath.splashRadius(0.8, 10, 0.35, -1), 1e-9); }

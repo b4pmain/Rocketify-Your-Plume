@@ -78,7 +78,38 @@ class StyleTest {
 
     @Test
     void peakFactor() {
-        assertEquals(2.0, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.PLASMA)), 1e-9);
+        assertEquals(1.4, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.PLASMA)), 1e-9);
         assertEquals(2.5, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.VENT)), 1e-9);
+        assertEquals(2.0, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.ION)), 1e-9);
+    }
+
+    @Test
+    void plasmaHasNoGreen() {
+        StyleParams p = StyleTable.of(PlumeStyle.PLASMA);
+        int[] colours = {p.bodyArgb(), p.sheathArgb(), p.diamondArgb(), p.fringeArgb(), p.streakArgbA(),
+                p.streakArgbB()};
+        String[] names = {"body", "sheath", "diamond", "fringe", "streakA", "streakB"};
+        for (int i = 0; i < colours.length; i++) {
+            int r = (colours[i] >>> 16) & 0xFF;
+            int g = (colours[i] >>> 8) & 0xFF;
+            int b = colours[i] & 0xFF;
+            assertTrue(g <= Math.max(r, b), names[i] + " leans green: " + Integer.toHexString(colours[i]));
+        }
+        // Blue-purple body: blue dominates, red at least matches green (no cyan or teal).
+        int body = p.bodyArgb();
+        assertTrue((body & 0xFF) > ((body >>> 16) & 0xFF), "body is blue-violet");
+        assertTrue(((body >>> 16) & 0xFF) + 8 >= ((body >>> 8) & 0xFF), "body has no green cast");
+    }
+
+    @Test
+    void streakFlags() {
+        assertTrue(StyleTable.of(PlumeStyle.PLASMA).streaks());
+        assertTrue(StyleTable.of(PlumeStyle.TRADITIONAL).streaks());
+        assertTrue(StyleTable.of(PlumeStyle.VENT).streaks());
+        assertTrue(StyleTable.of(PlumeStyle.RCS).streaks());
+        assertFalse(StyleTable.of(PlumeStyle.ION).streaks());
+        assertFalse(StyleTable.of(PlumeStyle.NONE).streaks());
+        assertEquals(0xFFFF9A3C, StyleTable.of(PlumeStyle.PLASMA).streakArgbA());
+        assertEquals(0xFFB070FF, StyleTable.of(PlumeStyle.PLASMA).streakArgbB());
     }
 }

@@ -69,10 +69,16 @@ public final class PlumeMath {
         return Math.min(lengthFor(power, Math.min(minLen, maxLen), maxLen) * lengthMul, HARD_MAX_LENGTH);
     }
 
-    /** Radius multiplier along a diamond: 1 at t=0, 2 at t=1/3, 1 at t=1. */
+    /** Peak of {@link #diamondProfile}: the diamond-waist plume is this many times its start radius at t=1/3. */
+    public static final double DIAMOND_PEAK = 1.4;
+
+    /** Radius multiplier along a diamond waist: 1 at t=0, {@link #DIAMOND_PEAK} at t=1/3, 1 at t=1. */
     public static double diamondProfile(double t) {
         t = clamp(t, 0, 1);
-        return t <= 1.0 / 3 ? 1 + smoothstep(0, 1.0 / 3, t) : 2 - smoothstep(1.0 / 3, 1, t);
+        double rise = DIAMOND_PEAK - 1;
+        return t <= 1.0 / 3
+                ? 1 + rise * smoothstep(0, 1.0 / 3, t)
+                : DIAMOND_PEAK - rise * smoothstep(1.0 / 3, 1, t);
     }
 
     /** Radius scale that eases from 1 at t=0 to {@code endScale} at t=1. */

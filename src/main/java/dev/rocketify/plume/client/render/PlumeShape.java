@@ -21,6 +21,8 @@ public final class PlumeShape {
     public float brightness;
     public int seed;
     public int maxDiamonds;
+    /** False when the render type has no texture (LIGHTNING): the streak shell then draws its lines in alpha. */
+    public boolean textured;
 
     public PlumeShape() {
         reset();
@@ -39,6 +41,7 @@ public final class PlumeShape {
         brightness = 1;
         seed = 0;
         maxDiamonds = 0;
+        textured = true;
         return this;
     }
 }

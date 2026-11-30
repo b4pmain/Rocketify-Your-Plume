@@ -1,12 +1,18 @@
 package dev.rocketify.plume.client.render;
 
 import dev.rocketify.plume.math.PlumeMath;
+import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.ProfileKind;
 import dev.rocketify.plume.style.StyleParams;
+import dev.rocketify.plume.style.StyleTable;
 
 /**
  * Builds the plume mesh as quads into a {@link PlumeVertexSink}. Pure geometry, no Minecraft imports.
- * Emission order: core shell, body shell, sheath shell, diamonds, splash.
+ * Emission order: body shell, streak shell (styles with streaks), sheath shell (not at FAR), diamonds (not at FAR),
+ * splash. There is no core shell.
+ *
+ * <p>Textures are two-column atlases: the body, sheath, diamonds and splash sample u in [0, 0.5) (the flow
+ * texture); the streak shell samples u in [0.5, 1) (sparse fast lines). Both halves repeat along v.
  *
  * <p>One instance owns its scratch arrays and is not thread-safe; {@link #build} does not allocate.
  */
@@ -15,24 +21,51 @@ public final class PlumeMeshBuilder {
 
     private static final int DIAMOND_SEGMENTS = 8;
     private static final int MAX_RINGS = maxRings();
+    private static final int MAX_SEGMENTS = maxSegments();
 
-    private static final float CORE_RADIUS = 0.35f;
-    private static final float CORE_LENGTH = 0.4f;
     private static final float SHEATH_RADIUS = 1.25f;
     private static final float SHEATH_ALPHA = 0.35f;
+    private static final float STREAK_RADIUS = 0.85f;
+    private static final float STREAK_ALPHA = 0.6f;
+    /** The streak shell scrolls this much faster than the body, each column varied by up to the spread. */
+    private static final double STREAK_SCROLL = 1.5;
+    private static final double STREAK_SPEED_SPREAD = 0.15;
+    /** Untextured (LIGHTNING) streak shell: line columns get [LINE_MIN, 1] of the alpha, gap columns this. */
+    private static final float LINE_MIN = 0.6f;
+    private static final float LINE_GAP_ALPHA = 0.05f;
+    /** v0.2 flow: UV scroll is this many times v0.1's, with the style's scroll speed as a relative factor. */
+    private static final double SCROLL_GAIN = 32;
+    /** Atlas width in texels; u is inset half a texel from each column edge so nearest sampling never bleeds. */
+    private static final float ATLAS_WIDTH = 128f;
+    private static final float U_INSET = 0.5f / ATLAS_WIDTH;
+    private static final float U_SPAN = 0.5f - 2 * U_INSET;
+    private static final float FLOW_U0 = U_INSET;
+    private static final float LINES_U0 = 0.5f + U_INSET;
+    private static final float DIAMOND_U = 0.25f;
+    private static final float DIAMOND_V = 0.5f;
     private static final double PINCH_DEPTH = 0.08;
     private static final double PINCH_WIDTH = 0.35;
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
-    private static final float JITTER = 0.12f;
+    private static final float JITTER = 0.20f;
+    /** Tail jitter frames per second: a new frame every 2 game ticks. */
+    private static final double JITTER_RATE = 10;
+    /** Weight of the fine (per ring, per column) hash; the coarse (2x2 cell) hash gets the rest. */
+    private static final float JITTER_FINE = 0.6f;
+    /** Tail alpha is multiplied by noise in [TAIL_ALPHA_MIN, 1], ramped in over the tail. */
+    private static final float TAIL_ALPHA_MIN = 0.4f;
     private static final double DIAMOND_HALF_LENGTH = 0.45;
     private static final double DIAMOND_EQUATOR = 0.55;
     private static final float FRINGE_BLEND = 0.3f;
     /** Splash alpha at radii {0, r_cut, 0.6·S, S}, before the per-style scale. */
     private static final float[] SPLASH_ALPHA = {0.9f, 0.9f, 0.5f, 0f};
     /** Body alpha at which the splash keeps {@link #SPLASH_ALPHA} unscaled (Plasma's body alpha). */
-    private static final float SPLASH_REFERENCE_BODY_ALPHA = 0.75f;
+    private static final float SPLASH_REFERENCE_BODY_ALPHA = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
+
+    private static final int SHELL_BODY = 0;
+    private static final int SHELL_STREAK = 1;
+    private static final int SHELL_SHEATH = 2;
 
     private static final float[][] COS = new float[Lod.values().length][];
     private static final float[][] SIN = new float[Lod.values().length][];
@@ -53,8 +86,10 @@ public final class PlumeMeshBuilder {
     private final float[] ringY = new float[MAX_RINGS];
     private final float[] ringT = new float[MAX_RINGS];
     private final float[] ringRadius = new float[MAX_RINGS];
-    private final float[] ringV = new float[MAX_RINGS];
-    private final int[] ringArgb = new int[MAX_RINGS];
+    private final float[] ringHalfD = new float[MAX_RINGS];
+    private final float[] ringAlpha = new float[MAX_RINGS];
+    /** Scroll offset per quad column; uniform except on the streak shell. */
+    private final float[] columnScroll = new float[MAX_SEGMENTS];
     private final float[] splashRadii = new float[SPLASH_ALPHA.length];
 
     // Per-build state, set at the start of build() and cleared at the end.
@@ -63,10 +98,22 @@ public final class PlumeMeshBuilder {
     private float cut;
     private int diamondCount;
     private int pinchCount;
+    private double flow;
     private float scroll;
     private int jitterFrame;
+    // Per-shell state, set by shell().
+    private int shellKind;
+    private int jitterKey;
+    private int shellArgb;
+    private float shellU0;
+    private int diamondVertices;
 
-    /** Upper bound on the vertices {@link #build} writes for this Lod. */
+    /** Diamond vertices written by the last {@link #build}. */
+    int diamondVerticesWritten() {
+        return diamondVertices;
+    }
+
+    /** Upper bound on the vertices {@link #build} writes for this Lod: body, streak and sheath shells. */
     public static int maxVertices(Lod lod, int maxDiamonds) {
         int shellQuads = (lod.rings - 1) * lod.segments;
         int diamonds = clamp(maxDiamonds, 0, MAX_DIAMONDS);
@@ -80,6 +127,7 @@ public final class PlumeMeshBuilder {
         if (style == null || s.length <= 0 || s.baseRadius <= 0 || cutLength <= 0) {
             return 0;
         }
+        diamondVertices = 0;
         shape = s;
         sink = out;
         cut = cutLength;
@@ -87,17 +135,20 @@ public final class PlumeMeshBuilder {
                 ? PlumeMath.diamonds(s.length, s.baseRadius, clamp(s.maxDiamonds, 0, MAX_DIAMONDS), diamondT, diamondScale)
                 : 0;
         pinchCount = style.profile() == ProfileKind.DIAMOND_WAIST ? diamondCount : 0;
-        double scrolled = (double) timeSeconds * style.scrollSpeed();
-        scroll = (float) (scrolled - Math.floor(scrolled)); // the texture repeats, so only the fraction matters
-        jitterFrame = (int) Math.floor(timeSeconds * 8.0);
+        flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
+        scroll = frac(flow); // the texture repeats, so only the fraction matters
+        jitterFrame = (int) Math.floor(timeSeconds * JITTER_RATE);
 
         float bodyAlpha = style.bodyAlpha() * s.brightness;
-        int written = shell(lod, 0, CORE_RADIUS, Math.min(cut, CORE_LENGTH * s.length), style.coreArgb(), s.brightness);
-        written += shell(lod, 1, 1f, cut, style.bodyArgb(), bodyAlpha);
+        int written = shell(lod, SHELL_BODY, 1f, style.bodyArgb(), bodyAlpha);
+        if (style.streaks()) {
+            written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha * STREAK_ALPHA);
+        }
         if (lod != Lod.FAR) {
-            written += shell(lod, 2, SHEATH_RADIUS, cut, style.sheathArgb(), bodyAlpha * SHEATH_ALPHA);
+            written += shell(lod, SHELL_SHEATH, SHEATH_RADIUS, style.sheathArgb(), bodyAlpha * SHEATH_ALPHA);
             if (diamondCount > 0) {
-                written += diamonds(style, (int) Math.floor(timeSeconds * 20.0));
+                diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
+                written += diamondVertices;
             }
         }
         if (s.hit && s.splashRadius > 0) {
@@ -110,42 +161,78 @@ public final class PlumeMeshBuilder {
         return written;
     }
 
-    private int shell(Lod lod, int shellIndex, float radiusMul, float shellLength, int argb, float alpha) {
+    private int shell(Lod lod, int kind, float radiusMul, int argb, float alpha) {
         int rings = lod.rings;
         int segments = lod.segments;
+        shellKind = kind;
+        // The streak shell follows the body's tail jitter and noise, so it stays inside the body.
+        jitterKey = (kind == SHELL_SHEATH ? 1 : 0) * MAX_RINGS;
+        shellArgb = argb;
+        shellU0 = kind == SHELL_STREAK ? LINES_U0 : FLOW_U0;
         for (int k = 0; k < rings; k++) {
-            double d = (double) shellLength * k / (rings - 1);
+            double d = (double) cut * k / (rings - 1);
             float t = (float) (d / shape.length);
             ringY[k] = (float) -d;
             ringT[k] = t;
             ringRadius[k] = (float) (radiusMul * bodyRadius(d));
-            ringV[k] = (float) (d / 2 - scroll);
-            ringArgb[k] = withAlpha(argb, alpha * tailFade(t));
+            ringHalfD[k] = (float) (d / 2);
+            ringAlpha[k] = alpha * tailFade(t);
+        }
+        for (int j = 0; j < segments; j++) {
+            if (kind == SHELL_STREAK) {
+                // Per-column speed in [1 - spread, 1 + spread] so lines don't move in lockstep.
+                double speed = STREAK_SCROLL
+                        * (1 + STREAK_SPEED_SPREAD * (2 * unitHash(shape.seed, 0x57AE, j, 0) - 1));
+                columnScroll[j] = frac(flow * speed);
+            } else {
+                columnScroll[j] = scroll;
+            }
         }
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
-        int ringKey = shellIndex * MAX_RINGS;
         for (int k = 0; k < rings - 1; k++) {
             for (int j = 0; j < segments; j++) {
-                ringVertex(k, j, segments, ringKey, cos, sin);
-                ringVertex(k, j + 1, segments, ringKey, cos, sin);
-                ringVertex(k + 1, j + 1, segments, ringKey, cos, sin);
-                ringVertex(k + 1, j, segments, ringKey, cos, sin);
+                ringVertex(k, j, j, segments, cos, sin);
+                ringVertex(k, j + 1, j, segments, cos, sin);
+                ringVertex(k + 1, j + 1, j, segments, cos, sin);
+                ringVertex(k + 1, j, j, segments, cos, sin);
             }
         }
         return (rings - 1) * segments * 4;
     }
 
-    private void ringVertex(int k, int j, int segments, int ringKey, float[] cos, float[] sin) {
+    /** Vertex at ring {@code k}, column {@code j}, of the quad in column {@code quad} (which sets its scroll). */
+    private void ringVertex(int k, int j, int quad, int segments, float[] cos, float[] sin) {
+        int column = j % segments; // the seam column shares hashes and tints with column 0
         float r = ringRadius[k];
         float t = ringT[k];
+        float alpha = ringAlpha[k];
         if (t > TAIL_START) {
-            // Ramp the jitter in over the tail so the shell has no kink at t = 0.7.
-            float amount = JITTER * Math.min(1f, (t - TAIL_START) / (1f - TAIL_START));
-            float h = unitHash(shape.seed, ringKey + k, j % segments, jitterFrame);
-            r *= 1f + amount * (2f * h - 1f);
+            // Ramp the chaos in over the tail so the shell has no kink at t = 0.7.
+            float ramp = Math.min(1f, (t - TAIL_START) / (1f - TAIL_START));
+            float fine = unitHash(shape.seed, jitterKey + k, column, jitterFrame);
+            float coarse = unitHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1, jitterFrame);
+            float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
+            r *= 1f + JITTER * ramp * (2f * h - 1f);
+            float noise = unitHash(~shape.seed, jitterKey + k, column, jitterFrame);
+            alpha *= 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
         }
-        sink.vertex(r * cos[j], ringY[k], r * sin[j], ringArgb[k], (float) j / segments, ringV[k]);
+        int argb = shellArgb;
+        if (shellKind == SHELL_STREAK) {
+            StyleParams style = shape.style;
+            if (shape.textured) {
+                // Even columns tint A, odd tint B; the quad blends between them.
+                argb = (column & 1) == 0 ? style.streakArgbA() : style.streakArgbB();
+            } else {
+                // No texture: even columns are lines of hashed brightness, odd columns near-transparent gaps.
+                argb = ((column >> 1) & 1) == 0 ? style.streakArgbA() : style.streakArgbB();
+                alpha *= (column & 1) == 0
+                        ? LINE_MIN + (1f - LINE_MIN) * unitHash(shape.seed, 0x11AE, column, 0)
+                        : LINE_GAP_ALPHA;
+            }
+        }
+        sink.vertex(r * cos[j], ringY[k], r * sin[j], withAlpha(argb, alpha),
+                shellU0 + U_SPAN * j / segments, ringHalfD[k] - columnScroll[quad]);
     }
 
     private int diamonds(StyleParams style, int flickerFrame) {
@@ -171,15 +258,15 @@ public final class PlumeMeshBuilder {
                 float z0 = re * DIAMOND_SIN[j];
                 float x1 = re * DIAMOND_COS[j + 1];
                 float z1 = re * DIAMOND_SIN[j + 1];
-                sink.vertex(0, yFront, 0, tip, 0.5f, 0.5f);
-                sink.vertex(0, yFront, 0, tip, 0.5f, 0.5f);
-                sink.vertex(x1, yc, z1, equator, 0.5f, 0.5f);
-                sink.vertex(x0, yc, z0, equator, 0.5f, 0.5f);
+                sink.vertex(0, yFront, 0, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(0, yFront, 0, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x1, yc, z1, equator, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x0, yc, z0, equator, DIAMOND_U, DIAMOND_V);
 
-                sink.vertex(x0, yc, z0, equator, 0.5f, 0.5f);
-                sink.vertex(x1, yc, z1, equator, 0.5f, 0.5f);
-                sink.vertex(0, yBack, 0, tip, 0.5f, 0.5f);
-                sink.vertex(0, yBack, 0, tip, 0.5f, 0.5f);
+                sink.vertex(x0, yc, z0, equator, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x1, yc, z1, equator, DIAMOND_U, DIAMOND_V);
+                sink.vertex(0, yBack, 0, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(0, yBack, 0, tip, DIAMOND_U, DIAMOND_V);
             }
             written += 2 * DIAMOND_SEGMENTS * 4;
         }
@@ -243,7 +330,7 @@ public final class PlumeMeshBuilder {
         double c = r * cos[j];
         double s = r * sin[j];
         sink.vertex((float) (c * ax + s * bx), (float) (-cut + c * ay + s * by), (float) (c * az + s * bz),
-                argb, (float) j / segments, r / 2 - scroll);
+                argb, FLOW_U0 + U_SPAN * j / segments, r / 2 - scroll);
     }
 
     /** Body radius at distance {@code d} from the nozzle: profile, diamond pinch and hit flare. */
@@ -283,6 +370,10 @@ public final class PlumeMeshBuilder {
         }
         // A lone diamond: the step PlumeMath.diamonds would take next (0.9 x local diameter).
         return 0.9 * 2 * shape.baseRadius * PlumeMath.diamondProfile(diamondT[0]) / shape.length;
+    }
+
+    private static float frac(double x) {
+        return (float) (x - Math.floor(x));
     }
 
     private static float tailFade(float t) {
@@ -333,6 +424,14 @@ public final class PlumeMeshBuilder {
         int max = 0;
         for (Lod lod : Lod.values()) {
             max = Math.max(max, lod.rings);
+        }
+        return max;
+    }
+
+    private static int maxSegments() {
+        int max = 0;
+        for (Lod lod : Lod.values()) {
+            max = Math.max(max, lod.segments);
         }
         return max;
     }

@@ -1,13 +1,20 @@
 package dev.rocketify.plume.client.render;
 
+import dev.rocketify.plume.math.PlumeMath;
 import dev.rocketify.plume.style.PlumeStyle;
+import dev.rocketify.plume.style.StyleParams;
 import dev.rocketify.plume.style.StyleTable;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,6 +73,15 @@ class PlumeMeshBuilderTest {
         return (lod.rings - 1) * lod.segments * 4;
     }
 
+    /** Vertices of the shell at emission position {@code index} (0 = body, then streak if any, then sheath). */
+    private static List<V> shellSlice(List<V> all, Lod lod, int index) {
+        return all.subList(index * shellVertices(lod), (index + 1) * shellVertices(lod));
+    }
+
+    private static float frac(double x) {
+        return (float) (x - Math.floor(x));
+    }
+
     @Test
     void vertexCountMultipleOfFour() {
         for (PlumeStyle style : PlumeStyle.values()) {
@@ -100,8 +116,7 @@ class PlumeMeshBuilderTest {
     @Test
     void noDiamondsForIon() {
         Recorder r = record(shape(PlumeStyle.ION, 20, 20), Lod.NEAR, 3.1f);
-        assertEquals(3 * shellVertices(Lod.NEAR), r.vertices.size());
-        assertEquals(5952, r.vertices.size());
+        assertEquals(2 * shellVertices(Lod.NEAR), r.vertices.size(), "Ion: body and sheath only");
         for (V v : r.vertices) {
             assertNotEquals(0xFFFFFFFF, v.argb());
         }
@@ -110,8 +125,7 @@ class PlumeMeshBuilderTest {
     @Test
     void radiusPeaksAtThird() {
         PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
-        List<V> body = record(s, Lod.NEAR, 0).vertices
-                .subList(shellVertices(Lod.NEAR), 2 * shellVertices(Lod.NEAR));
+        List<V> body = shellSlice(record(s, Lod.NEAR, 0).vertices, Lod.NEAR, 0);
         double peak = 0;
         double nozzle = 0;
         for (V v : body) {
@@ -123,7 +137,8 @@ class PlumeMeshBuilderTest {
                 nozzle = Math.max(nozzle, Math.abs(v.x()));
             }
         }
-        assertTrue(peak >= 0.8 * 0.92 && peak <= 0.8 * 1.12, "peak radius " + peak);
+        // 1.4x widening at t = 1/3, less at most the 8% diamond pinch.
+        assertTrue(peak >= 0.56 * 0.92 && peak <= 0.56 * 1.001, "peak radius " + peak);
         assertEquals(0.4, nozzle, 0.02);
     }
 
@@ -151,20 +166,24 @@ class PlumeMeshBuilderTest {
 
     @Test
     void splashAlphaScalesWithBodyAlpha() {
-        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / 0.75): Plasma (0.75) keeps 0.9.
+        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / Plasma's bodyAlpha): Plasma keeps 0.9.
+        float plasma = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
+        float ion = StyleTable.of(PlumeStyle.ION).bodyAlpha();
+        float vent = StyleTable.of(PlumeStyle.VENT).bodyAlpha();
         assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.PLASMA));
         assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.TRADITIONAL), "capped at Plasma's alpha");
-        assertEquals(Math.round(255 * 0.9f * 0.35f / 0.75f), innerSplashAlpha(PlumeStyle.ION));
-        assertEquals(Math.round(255 * 0.9f * 0.45f / 0.75f), innerSplashAlpha(PlumeStyle.VENT));
+        assertEquals(Math.round(255 * 0.9f * ion / plasma), innerSplashAlpha(PlumeStyle.ION));
+        assertEquals(Math.round(255 * 0.9f * vent / plasma), innerSplashAlpha(PlumeStyle.VENT));
         assertTrue(innerSplashAlpha(PlumeStyle.ION) < innerSplashAlpha(PlumeStyle.PLASMA));
         assertTrue(innerSplashAlpha(PlumeStyle.VENT) < innerSplashAlpha(PlumeStyle.PLASMA));
     }
 
     @Test
     void farHasNoSheathOrDiamonds() {
+        // FAR keeps the body and the streak shell (same LOD rules as the body); Ion has no streak shell.
         Recorder r = record(shape(PlumeStyle.PLASMA, 20, 20), Lod.FAR, 0.4f);
-        assertEquals(2 * (8 - 1) * 6 * 4, r.vertices.size());
-        assertEquals(336, r.vertices.size());
+        assertEquals(2 * shellVertices(Lod.FAR), r.vertices.size());
+        assertEquals(shellVertices(Lod.FAR), record(shape(PlumeStyle.ION, 20, 20), Lod.FAR, 0.4f).vertices.size());
     }
 
     @Test
@@ -172,17 +191,18 @@ class PlumeMeshBuilderTest {
         PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
         List<V> all = record(s, Lod.NEAR, 0.6f).vertices;
         List<V> diamonds = all.subList(3 * shellVertices(Lod.NEAR), all.size());
+        assertEquals(builder.diamondVerticesWritten(), diamonds.size());
         assertTrue(diamonds.size() >= 64 * 3, "expected several diamonds, got " + diamonds.size() / 64);
         assertEquals(0, diamonds.size() % 64);
         int tips = 0;
+        int diamondRgb = StyleTable.of(PlumeStyle.PLASMA).diamondArgb() & 0xFFFFFF;
         for (V v : diamonds) {
-            // Equator radius is 0.55 x local radius, and the body peaks at 0.8.
-            assertTrue(v.radial() <= 0.55 * 0.8 + 1e-4, "diamond vertex outside the body: " + v.radial());
-            assertEquals(0.5f, v.u());
-            assertEquals(0.5f, v.v());
+            // Equator radius is 0.55 x local radius, and the body peaks at 0.4 x 1.4 = 0.56.
+            assertTrue(v.radial() <= 0.55 * 0.56 + 1e-4, "diamond vertex outside the body: " + v.radial());
+            assertTrue(v.u() < 0.5f, "diamonds sample the left (old texture) half of the atlas");
             if (v.radial() < 1e-6) {
                 tips++;
-                assertEquals(0xFFFFFF, v.argb() & 0xFFFFFF, "tips use the diamond colour");
+                assertEquals(diamondRgb, v.argb() & 0xFFFFFF, "tips use the diamond colour");
             }
         }
         assertEquals(diamonds.size() / 2, tips, "each degenerate quad repeats its tip vertex");
@@ -191,15 +211,186 @@ class PlumeMeshBuilderTest {
     @Test
     void bodyAlphaFadesOverTail() {
         PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
-        List<V> body = record(s, Lod.NEAR, 0).vertices
-                .subList(shellVertices(Lod.NEAR), 2 * shellVertices(Lod.NEAR));
+        List<V> body = shellSlice(record(s, Lod.NEAR, 0).vertices, Lod.NEAR, 0);
+        float bodyAlpha = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
         for (V v : body) {
             if (Math.abs(v.y()) < 1e-6) {
-                assertEquals(Math.round(255 * 0.75f), v.alpha(), "nozzle alpha is bodyAlpha x brightness");
+                assertEquals(Math.round(255 * bodyAlpha), v.alpha(), "nozzle alpha is bodyAlpha x brightness");
             }
             if (Math.abs(v.y() + 20) < 1e-4) {
                 assertEquals(0, v.alpha(), "tail alpha fades to zero");
             }
+        }
+    }
+
+    @Test
+    void noCoreShell() {
+        StyleParams plasma = StyleTable.of(PlumeStyle.PLASMA);
+        PlumeShape s = hitShape(PlumeStyle.PLASMA, 20, 15);
+        List<V> all = record(s, Lod.NEAR, 0.8f).vertices;
+        // The first quad is the body: body colour, full body radius at the nozzle (a core would sit at 0.35x).
+        V first = all.get(0);
+        assertEquals(plasma.bodyArgb() & 0xFFFFFF, first.argb() & 0xFFFFFF, "first quad is the body");
+        assertEquals(0.4, first.radial(), 1e-4);
+        int splash = 3 * Lod.NEAR.segments * 4;
+        int diamonds = builder.diamondVerticesWritten();
+        assertTrue(diamonds > 0, "Plasma at NEAR draws diamonds");
+        assertEquals(3 * shellVertices(Lod.NEAR) + diamonds + splash, all.size(), "body + streak + sheath");
+        assertTrue(all.size() <= PlumeMeshBuilder.maxVertices(Lod.NEAR, s.maxDiamonds));
+        for (V v : all) {
+            assertNotEquals(plasma.coreArgb() & 0xFFFFFF, v.argb() & 0xFFFFFF, "no core-coloured vertex");
+        }
+    }
+
+    @Test
+    void ionHasNoStreakShell() {
+        List<V> all = record(shape(PlumeStyle.ION, 20, 20), Lod.NEAR, 1.1f).vertices;
+        assertEquals(2 * shellVertices(Lod.NEAR), all.size());
+        StyleParams ion = StyleTable.of(PlumeStyle.ION);
+        assertEquals(ion.bodyArgb() & 0xFFFFFF, all.get(0).argb() & 0xFFFFFF, "first shell is the body");
+        assertEquals(ion.sheathArgb() & 0xFFFFFF, shellSlice(all, Lod.NEAR, 1).get(0).argb() & 0xFFFFFF,
+                "second shell is the sheath");
+    }
+
+    @Test
+    void streakShellUsesRightHalfU() {
+        for (Lod lod : new Lod[] {Lod.NEAR, Lod.MID}) {
+            List<V> all = record(shape(PlumeStyle.PLASMA, 20, 20), lod, 2.3f).vertices;
+            for (V v : shellSlice(all, lod, 0)) {
+                assertTrue(v.u() >= 0f && v.u() < 0.5f, lod + " body u " + v.u());
+            }
+            for (V v : shellSlice(all, lod, 1)) {
+                assertTrue(v.u() >= 0.5f && v.u() <= 1f, lod + " streak u " + v.u());
+            }
+            for (V v : shellSlice(all, lod, 2)) {
+                assertTrue(v.u() >= 0f && v.u() < 0.5f, lod + " sheath u " + v.u());
+            }
+        }
+    }
+
+    @Test
+    void streakShellGeometryAndTints() {
+        StyleParams plasma = StyleTable.of(PlumeStyle.PLASMA);
+        List<V> streak = shellSlice(record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, 0.2f).vertices,
+                Lod.NEAR, 1);
+        int segments = Lod.NEAR.segments;
+        for (int j = 0; j < segments; j++) {
+            // Quad j of the first ring: vertices (k=0, j), (k=0, j+1), (k=1, j+1), (k=1, j).
+            V left = streak.get(4 * j);
+            V right = streak.get(4 * j + 1);
+            assertEquals(0.85 * 0.4, left.radial(), 1e-4, "streak radius is 0.85x body");
+            assertEquals(Math.round(255 * plasma.bodyAlpha() * 0.6f), left.alpha(), "streak alpha");
+            int even = (j % 2 == 0 ? left : right).argb() & 0xFFFFFF;
+            int odd = (j % 2 == 0 ? right : left).argb() & 0xFFFFFF;
+            assertEquals(plasma.streakArgbA() & 0xFFFFFF, even, "even columns get tint A");
+            assertEquals(plasma.streakArgbB() & 0xFFFFFF, odd, "odd columns get tint B");
+        }
+    }
+
+    @Test
+    void streakShellScrollsFasterWithPerColumnSpeed() {
+        float t1 = 0.5f;
+        float t2 = 0.502f;
+        List<V> a = shellSlice(record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, t1).vertices, Lod.NEAR, 1);
+        List<V> b = shellSlice(record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, t2).vertices, Lod.NEAR, 1);
+        double bodyRate = 32.0 * StyleTable.of(PlumeStyle.PLASMA).scrollSpeed() * (t2 - t1);
+        Set<Float> rates = new HashSet<>();
+        for (int j = 0; j < Lod.NEAR.segments; j++) {
+            float shift = frac(a.get(4 * j).v() - b.get(4 * j).v());
+            assertEquals(shift, frac(a.get(4 * j + 1).v() - b.get(4 * j + 1).v()), 1e-4,
+                    "one speed across a quad");
+            double ratio = shift / bodyRate;
+            assertTrue(ratio >= 1.5 * 0.85 - 1e-3 && ratio <= 1.5 * 1.15 + 1e-3, "column " + j + " ratio " + ratio);
+            rates.add(Math.round(ratio * 1000) / 1000f);
+        }
+        assertTrue(rates.size() > 1, "columns don't move in lockstep");
+    }
+
+    @Test
+    void untexturedStreakShellHasLineColumns() {
+        PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
+        s.textured = false;
+        List<V> streak = shellSlice(record(s, Lod.NEAR, 0.2f).vertices, Lod.NEAR, 1);
+        int base = Math.round(255 * StyleTable.of(PlumeStyle.PLASMA).bodyAlpha() * 0.6f);
+        Set<Integer> lineAlphas = new HashSet<>();
+        for (int j = 0; j < Lod.NEAR.segments; j++) {
+            V left = streak.get(4 * j);
+            if (j % 2 == 0) {
+                assertTrue(left.alpha() >= base / 2, "even column is a line: " + left.alpha());
+                lineAlphas.add(left.alpha());
+            } else {
+                assertTrue(left.alpha() <= base / 10, "odd column is a gap: " + left.alpha());
+            }
+        }
+        assertTrue(lineAlphas.size() > 1, "line brightness is hashed per column");
+    }
+
+    @Test
+    void scrollIs32x() {
+        for (float t : new float[] {0.37f, 1.3f, 17.9f}) {
+            PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
+            V nozzle = record(s, Lod.NEAR, t).vertices.get(0);
+            float expected = frac((double) t * s.style.scrollSpeed() * 32);
+            assertEquals(0, Math.abs(frac(-nozzle.v() - expected + 0.5) - 0.5), 1e-4,
+                    "body v offset at t=" + t + ": " + nozzle.v() + " vs -" + expected);
+        }
+    }
+
+    /** Ion body vertices: no diamonds or pinch, so the unjittered radius is 0.4 x widening profile. */
+    private List<V> ionBody(float time) {
+        return shellSlice(record(shape(PlumeStyle.ION, 20, 20), Lod.NEAR, time).vertices, Lod.NEAR, 0);
+    }
+
+    @Test
+    void tailJitterBounded() {
+        float endScale = StyleTable.of(PlumeStyle.ION).endScale();
+        double maxDeviation = 0;
+        for (int window = 0; window < 40; window++) {
+            for (V v : ionBody(window * 0.1f + 0.03f)) {
+                double t = -v.y() / 20.0;
+                double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
+                double ratio = v.radial() / unjittered;
+                if (t <= 0.7) {
+                    assertEquals(1, ratio, 1e-4, "no jitter before the tail");
+                }
+                assertTrue(ratio >= 0.8 - 1e-4 && ratio <= 1.2 + 1e-4, "tail ratio " + ratio + " at t=" + t);
+                maxDeviation = Math.max(maxDeviation, Math.abs(ratio - 1));
+            }
+        }
+        assertTrue(maxDeviation > 0.12, "tail jitter exceeds the old 12%: " + maxDeviation);
+
+        // jitterFrame = floor(time x 10): fixed within a 2-tick (0.1 s) window, new in the next.
+        List<V> a = ionBody(1.01f);
+        List<V> b = ionBody(1.09f);
+        List<V> c = ionBody(1.11f);
+        boolean differs = false;
+        for (int i = 0; i < a.size(); i++) {
+            assertEquals(a.get(i).x(), b.get(i).x(), 1e-6);
+            assertEquals(a.get(i).z(), b.get(i).z(), 1e-6);
+            assertEquals(a.get(i).argb(), b.get(i).argb());
+            if (Math.abs(a.get(i).radial() - c.get(i).radial()) > 1e-5) {
+                differs = true;
+            }
+        }
+        assertTrue(differs, "jitter changes across windows");
+    }
+
+    @Test
+    void tailAlphaIsRagged() {
+        int base = Math.round(255 * StyleTable.of(PlumeStyle.ION).bodyAlpha());
+        Map<Float, Set<Integer>> alphasByRing = new HashMap<>();
+        for (V v : ionBody(2.34f)) {
+            double t = -v.y() / 20.0;
+            float fade = t <= 0.7 ? 1f : (float) Math.max(0, 1 - (t - 0.7) / 0.3);
+            assertTrue(v.alpha() <= Math.round(base * fade) + 1, "alpha above the fade at t=" + t);
+            assertTrue(v.alpha() >= Math.round(base * fade * 0.4f) - 1, "alpha below 0.4x the fade at t=" + t);
+            if (t > 0.8 && t < 0.95) {
+                alphasByRing.computeIfAbsent(v.y(), y -> new HashSet<>()).add(v.alpha());
+            }
+        }
+        assertFalse(alphasByRing.isEmpty());
+        for (Map.Entry<Float, Set<Integer>> ring : alphasByRing.entrySet()) {
+            assertTrue(ring.getValue().size() > 1, "tail ring at y=" + ring.getKey() + " has uniform alpha");
         }
     }
 

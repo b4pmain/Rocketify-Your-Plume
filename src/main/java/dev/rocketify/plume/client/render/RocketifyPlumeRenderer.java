@@ -96,8 +96,9 @@ public final class RocketifyPlumeRenderer {
         Lod lod = Lod.forDistance(Math.sqrt(distanceSqr), ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get());
         float time = ((level.getGameTime() % TIME_WRAP_TICKS) + partialTicks) / 20f;
 
-        VertexConsumer consumer = buffer.getBuffer(
-                PlumeRenderTypes.get(ClientConfig.RENDER_MODE.get(), style.cloudTexture()));
+        ClientConfig.RenderMode mode = ClientConfig.RENDER_MODE.get();
+        shape.textured = mode != ClientConfig.RenderMode.LIGHTNING;
+        VertexConsumer consumer = buffer.getBuffer(PlumeRenderTypes.get(mode, style.cloudTexture()));
 
         ms.pushPose();
         try {
