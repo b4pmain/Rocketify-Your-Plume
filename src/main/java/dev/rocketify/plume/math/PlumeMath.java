@@ -112,19 +112,26 @@ public final class PlumeMath {
         return clamp(radiusAtHit + remaining * spread, radiusAtHit, maxRadius);
     }
 
+    /** Fraction of the plume length where shock cells exist (the supersonic core); the tail beyond is diamond-free. */
+    public static final double DIAMOND_ZONE_END = 0.65;
+    /** Fraction of the plume length where shock-diamond alpha starts fading toward zero at {@link #DIAMOND_ZONE_END}. */
+    private static final double DIAMOND_FADE_START = 0.15;
+
     /**
-     * Lays out shock cells from the nozzle: each is a dark part then a bright diamond. Cell {@code i} starts at
-     * {@code s} (0 for the first) and is {@code 2 * D(s) * 1.08^i} long, where D is the unpinched local diameter.
-     * The dark part fills the first half and the diamond the second, so the diamond centre is at 3/4 of the cell
-     * with a half-length of 1/4 of it. The diamond's widest radius is 3/4 of the local radius at its centre, and
-     * its alpha is {@code 0.92^i}. A cell is placed only if it ends within {@code min(cut, length)}.
+     * Lays out shock cells from the nozzle through the supersonic core ({@code 0..DIAMOND_ZONE_END} of length):
+     * each is a dark part then a bright diamond. Cell {@code i} starts at {@code s} (0 for the first) and is
+     * {@code 2 * D(s) * 1.08^i} long, where D is the unpinched local diameter. The dark part fills the first half
+     * and the diamond the second, so the diamond centre is at 3/4 of the cell with a half-length of 1/4 of it.
+     * The diamond's widest radius is 3/4 of the local radius at its centre, and its alpha decays downstream with
+     * {@code 0.85^i * (1 - smoothstep(0.15, DIAMOND_ZONE_END, centreT))} so diamonds dissolve smoothly before the
+     * turbulent tail. A cell is placed only if it ends within {@code min(cut, length * DIAMOND_ZONE_END)}.
      * Writes centre and half-length as fractions of {@code length}, plus radius and alpha, and returns the count.
      */
     public static int diamondCells(double length, double baseRadius, double cut, int maxDiamonds,
                                    double[] outCenterT, double[] outHalfLengthT, double[] outRadius, double[] outAlpha) {
         int limit = Math.min(maxDiamonds, Math.min(Math.min(outCenterT.length, outHalfLengthT.length),
                 Math.min(outRadius.length, outAlpha.length)));
-        double end = Math.min(cut, length);
+        double end = Math.min(cut, length * DIAMOND_ZONE_END);
         double s = 0;
         int count = 0;
         while (count < limit) {
@@ -133,10 +140,12 @@ public final class PlumeMath {
                 break;
             }
             double centre = s + 0.75 * cell;
-            outCenterT[count] = centre / length;
+            double centreT = centre / length;
+            double zoneFade = 1.0 - smoothstep(DIAMOND_FADE_START, DIAMOND_ZONE_END, centreT);
+            outCenterT[count] = centreT;
             outHalfLengthT[count] = cell / 4 / length;
-            outRadius[count] = 0.75 * baseRadius * diamondProfile(centre / length);
-            outAlpha[count] = Math.pow(0.92, count);
+            outRadius[count] = 0.75 * baseRadius * diamondProfile(centreT);
+            outAlpha[count] = Math.pow(0.85, count) * zoneFade;
             s += cell;
             count++;
         }

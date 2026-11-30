@@ -24,6 +24,11 @@ import net.neoforged.neoforge.event.level.LevelEvent;
  */
 public final class RocketifyPlumeClient {
     /**
+     * Where shaderpack-deferred plumes are drawn: after Iris's deferred sky pass, translucent blocks and particles,
+     * so additive plumes never get overwritten by the sky in packs with {@code separateEntityDraws=false}.
+     */
+    private static final RenderLevelStageEvent.Stage PLUME_STAGE = RenderLevelStageEvent.Stage.AFTER_PARTICLES;
+    /**
      * Where queued plume hulls are drawn depth-only. Not AFTER_LEVEL: NeoForge fires it from GameRenderer after
      * LevelRenderer.renderLevel returns, and Iris runs its composite passes at that method's RETURN, so depth
      * written there is too late. AFTER_WEATHER is the last stage inside renderLevel.
@@ -57,14 +62,16 @@ public final class RocketifyPlumeClient {
         }
     }
 
-    /** Clears the depth queue at frame start (AFTER_SKY) and flushes it late in the frame. Never in the shadow pass. */
+    /** Clears queues at frame start (AFTER_SKY), flushes shaderpack plumes at AFTER_PARTICLES, and depth hulls late. */
     private static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (IrisCompat.isShadowPass()) {
             return;
         }
         RenderLevelStageEvent.Stage stage = event.getStage();
         if (stage == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            RocketifyPlumeRenderer.clearDepthHulls();
+            RocketifyPlumeRenderer.beginFrame();
+        } else if (stage == PLUME_STAGE) {
+            RocketifyPlumeRenderer.flushDeferredPlumes(event.getModelViewMatrix(), event.getProjectionMatrix());
         } else if (stage == DEPTH_STAGE) {
             RocketifyPlumeRenderer.flushDepthHulls(event.getModelViewMatrix(), event.getProjectionMatrix());
         }

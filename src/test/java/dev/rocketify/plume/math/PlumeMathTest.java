@@ -57,6 +57,15 @@ class PlumeMathTest {
             assertEquals(1.08 * localDiameter(sj) / localDiameter(si), lj / li, 1e-9);
         }
     }
+    @Test void noDiamondPastZoneEnd() {
+        double[][] o = cells(LEN, 32);
+        int n = (int) o[4][0];
+        assertTrue(n > 0);
+        for (int i = 0; i < n; i++) {
+            assertTrue(o[0][i] + o[1][i] <= PlumeMath.DIAMOND_ZONE_END + 1e-12,
+                    "diamond " + i + " should end inside the supersonic core");
+        }
+    }
     @Test void noDiamondPastCut() {
         double[][] o = cells(10, 32);
         int n = (int) o[4][0];
@@ -69,8 +78,13 @@ class PlumeMathTest {
     }
     @Test void alphaFalls() {
         double[][] o = cells(LEN, 8);
+        int n = (int) o[4][0];
+        assertTrue(n >= 3);
         assertEquals(1, o[3][0], 1e-9);
-        for (int i = 1; i < (int) o[4][0]; i++) { assertEquals(Math.pow(0.92, i), o[3][i], 1e-9); assertTrue(o[3][i] < o[3][i - 1]); }
+        for (int i = 1; i < n; i++) {
+            assertTrue(o[3][i] > 0 && o[3][i] < o[3][i - 1], "alpha should strictly decay downstream");
+        }
+        assertTrue(o[3][n - 1] < 0.35, "last diamond should be visibly faded before the tail");
     }
     @Test void coneAngle() { assertEquals(45, PlumeMath.coneHalfAngleDeg(10, 10), 1e-9); }
 

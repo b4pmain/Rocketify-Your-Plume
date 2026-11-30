@@ -65,8 +65,11 @@ public final class RocketifyPlumeRenderer {
     private static final PlumeMeshBuilder BUILDER = new PlumeMeshBuilder();
     private static final PlumeShape SHAPE = new PlumeShape();
     private static final Sink SINK = new Sink();
+    private static final PlumeVertexQueue DEFERRED_STREAKS = new PlumeVertexQueue();
+    private static final PlumeVertexQueue DEFERRED_CLOUD = new PlumeVertexQueue();
     private static final PlumeDepthQueue DEPTH_QUEUE = new PlumeDepthQueue();
-    private static final float[] DEPTH_MATRIX = new float[16];
+    private static final float[] QUEUE_MATRIX = new float[16];
+    private static final Vector3f QUEUE_NORMAL = new Vector3f();
     private static final Quaternionf ROTATION = new Quaternionf();
     /** The cluster centroid and axis for this frame: world space, then the leader's frame-local space. */
     private static final Vector3d CENTROID = new Vector3d();
@@ -124,17 +127,29 @@ public final class RocketifyPlumeRenderer {
 
         ClientConfig.RenderMode mode = ClientConfig.RENDER_MODE.get();
         shape.textured = mode != ClientConfig.RenderMode.LIGHTNING;
-        VertexConsumer consumer = buffer.getBuffer(PlumeRenderTypes.get(mode, style.cloudTexture()));
+        boolean deferForShaders = IrisCompat.shaderPackInUse();
 
         ms.pushPose();
         try {
             // The pose origin is the leader block's corner; the centroid is now in the same frame-local space.
             ms.translate(CENTROID.x - pos.getX(), CENTROID.y - pos.getY(), CENTROID.z - pos.getZ());
             ms.mulPose(PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION));
-            SINK.begin(consumer, ms.last());
-            BUILDER.build(shape, lod, time, SINK);
+            PoseStack.Pose pose = ms.last();
+            if (deferForShaders) {
+                // Shaderpacks with separateEntityDraws=false (e.g. Solas) flush block entities before deferred1,
+                // which then overwrites colortex0 with sky wherever depthtex0 == 1. Queue the plume and draw it at
+                // AFTER_PARTICLES instead, after deferred1 has already rendered the sky.
+                PlumeVertexQueue queue = style.cloudTexture() ? DEFERRED_CLOUD : DEFERRED_STREAKS;
+                pose.transformNormal(0f, 1f, 0f, QUEUE_NORMAL);
+                queue.setPose(pose.pose().get(QUEUE_MATRIX), QUEUE_NORMAL.x, QUEUE_NORMAL.y, QUEUE_NORMAL.z);
+                BUILDER.build(shape, lod, time, queue);
+            } else {
+                VertexConsumer consumer = buffer.getBuffer(PlumeRenderTypes.get(mode, style.cloudTexture()));
+                SINK.begin(consumer, pose);
+                BUILDER.build(shape, lod, time, SINK);
+            }
             if (depthPassActive()) {
-                queueDepthHull(shape, lod, time, ms.last().pose());
+                queueDepthHull(shape, lod, time, pose.pose());
             }
         } finally {
             SINK.end();
@@ -205,13 +220,72 @@ public final class RocketifyPlumeRenderer {
      * stage's camera rotation and projection at flush.
      */
     private static void queueDepthHull(PlumeShape shape, Lod lod, float time, Matrix4f pose) {
-        DEPTH_QUEUE.setMatrix(pose.get(DEPTH_MATRIX));
+        DEPTH_QUEUE.setMatrix(pose.get(QUEUE_MATRIX));
         BUILDER.buildDepthHull(shape, lod, time, DEPTH_QUEUE);
     }
 
-    /** Drops queued depth hulls, so a frame that never reaches the flush cannot leak geometry into the next. */
-    public static void clearDepthHulls() {
+    /** Drops queued deferred plumes and depth hulls so an aborted frame cannot leak geometry into the next. */
+    public static void beginFrame() {
+        DEFERRED_STREAKS.beginFrame();
+        DEFERRED_CLOUD.beginFrame();
         DEPTH_QUEUE.beginFrame();
+    }
+
+    /**
+     * Draws this frame's shaderpack-deferred plumes with the stage's camera rotation ({@code modelView}) and
+     * {@code projection}, then clears the queues. Runs at {@code AFTER_PARTICLES} (after Iris's deferred sky pass),
+     * so additive plumes render cleanly on top of the sky in every {@link ClientConfig.RenderMode}.
+     */
+    public static void flushDeferredPlumes(Matrix4f modelView, Matrix4f projection) {
+        if (DEFERRED_STREAKS.vertexCount() == 0 && DEFERRED_CLOUD.vertexCount() == 0) {
+            return;
+        }
+        try {
+            ClientConfig.RenderMode mode = ClientConfig.RENDER_MODE.get();
+            Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
+            modelViewStack.pushMatrix();
+            modelViewStack.set(modelView);
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.backupProjectionMatrix();
+            RenderSystem.setProjectionMatrix(projection, RenderSystem.getVertexSorting());
+            try {
+                flushVertexQueue(DEFERRED_STREAKS, PlumeRenderTypes.get(mode, false));
+                flushVertexQueue(DEFERRED_CLOUD, PlumeRenderTypes.get(mode, true));
+            } finally {
+                RenderSystem.restoreProjectionMatrix();
+                modelViewStack.popMatrix();
+                RenderSystem.applyModelViewMatrix();
+            }
+        } finally {
+            DEFERRED_STREAKS.beginFrame();
+            DEFERRED_CLOUD.beginFrame();
+        }
+    }
+
+    private static void flushVertexQueue(PlumeVertexQueue queue, RenderType type) {
+        int count = queue.vertexCount();
+        if (count == 0) {
+            return;
+        }
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, type.format());
+        float[] p = queue.positions();
+        int[] c = queue.colors();
+        float[] uv = queue.uvs();
+        float[] n = queue.normals();
+        for (int i = 0; i < count; i++) {
+            int p3 = 3 * i;
+            int uv2 = 2 * i;
+            builder.addVertex(p[p3], p[p3 + 1], p[p3 + 2])
+                    .setColor(c[i])
+                    .setUv(uv[uv2], uv[uv2 + 1])
+                    .setOverlay(OverlayTexture.NO_OVERLAY)
+                    .setLight(LightTexture.FULL_BRIGHT)
+                    .setNormal(n[p3], n[p3 + 1], n[p3 + 2]);
+        }
+        MeshData mesh = builder.build();
+        if (mesh != null) {
+            type.draw(mesh);
+        }
     }
 
     /**
