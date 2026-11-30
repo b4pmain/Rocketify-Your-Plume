@@ -13,7 +13,8 @@ CPS draws thruster exhaust as a particle trail and as a 3D mesh with its own sha
 - Plumes fade out when a thruster shuts down, and length and brightness ease to new values instead of blinking.
 - Shock cells (a dark cell, then a bright diamond) are drawn on the Plasma, Traditional and RCS styles.
 - Plasma, Traditional and Vent plumes carry streaks along the outer shell: Plasma orange and purple, Traditional orange with blue/purple, Vent white. Ion has none. There is no inner core.
-- Under a shaderpack, an optional depth pass stops deferred packs (for example Solas) from painting the sky over the plume.
+- The tail of a plume bends away from sideways motion (see Plume bend).
+- Under a shaderpack, plumes are drawn after the deferred sky pass, and an optional depth pass stops deferred packs (for example Solas) from painting the sky over the plume.
 - Optionally, NewtonThree's push cone can follow the plume size (see NewtonThree integration).
 
 ## Plume styles and the item
@@ -35,7 +36,27 @@ Shock cells: each diamond is preceded by a dark cell, and is three quarters of t
 
 None is also useful on a thruster you do not want a plume on. A thruster that has never been set gets a default by type: ion and ion vector thrusters use Ion, solid fuel thrusters use Traditional, and everything else uses Plasma.
 
-To change the style, use the "Rocketify Plume" item (`rocketify_plume:rocketify_plume`). Right-click a CPS thruster to cycle forward through Plasma, Traditional, RCS, Ion, Vent, None. Shift-right-click cycles backward. On a multiblock thruster the click applies to its controller. The new style appears in the action bar. The item only works while `overrideCpsPlumes` is on. The style is saved with the thruster and synced to clients.
+To change the style, use the "Rocketify Plume" item (`rocketify_plume:rocketify_plume`). It has its own icon.
+
+- Hold the item in your main hand and Alt + scroll to pick a style. The hotbar does not move.
+- A coloured label above the hotbar shows the current selection. While you hold Alt it shows the full strip: Plasma, Traditional, RCS, Ion, Vent, None.
+- Right-click a CPS thruster to apply the selected style. Right-click no longer cycles. On a multiblock thruster the click applies to its controller.
+- The new style appears in the action bar. The item only works while `overrideCpsPlumes` is on. The style is saved with the thruster and synced to clients.
+
+Limits: the selection cannot be changed with the tool in the off hand. On macOS, Alt + scroll may not register, because the OS reports it as horizontal scroll. On a server without 0.3.0, picking a style does nothing and the tool keeps its default, Plasma.
+
+## Plume bend
+
+When a thruster moves sideways, the tail of its plume bends away from the motion, like exhaust in a crosswind. Tumbling bends it too.
+
+- Bending starts at 30 m/s of sideways speed and is full at 100 m/s (smoothstep).
+- Merged plumes bend at 1/sqrt(n) of a single engine's strength, where n is the number of engines.
+- Only the tail bends: from after the last shock diamond, and no earlier than 70% of the length. The diamonds stay straight.
+- At full strength the tip points up to `bendMaxAngleDeg` off the thrust axis.
+- The bend eases in and out over about 0.25 s.
+- A plume that is hitting something stays straight, so the splash stays where the collision ray hit.
+- Flying straight along the thrust axis never bends the plume.
+- Set `plumeBend` to false to turn it off.
 
 ## Configuration
 
@@ -71,6 +92,8 @@ Client config: `rocketify_plume-client.toml`.
 | `splashMaxRadius` | 12 | 0 - 64 | Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash. |
 | `depthPass` | true | | Under an Iris shaderpack only, write the plume's outer shell to the depth buffer so deferred packs (for example Solas) stop drawing sky over the plume. Has no effect without a shaderpack. |
 | `fadeTicks` | 10 | 0 - 40 | Ticks a plume takes to fade out after its thruster shuts down. 0 removes it at once. |
+| `plumeBend` | true | | Bend the tail of a plume away from sideways motion. |
+| `bendMaxAngleDeg` | 60.0 | 0.0 - 80.0 | Largest angle, in degrees, the tail of a plume can bend away from its axis. |
 
 If shaders show the plume wrongly, try another `renderMode`. Which one looks best under a given shaderpack has to be checked in game.
 
@@ -108,7 +131,7 @@ NewtonThree 0.2.0 (unreleased) also has a `debugCone` option (COMMON config, def
 ./gradlew build
 ```
 
-The jar is `build/libs/rocketify-plume-0.2.0.jar`. Java 21 is required.
+The jar is `build/libs/rocketify-plume-0.3.0.jar`. Java 21 is required.
 
 Iris and Sodium come from the Modrinth maven as compile-only dependencies; no third-party jars are kept in the repository. They are not on the dev-client runtime: running Iris and Sodium in the dev client crashes (Sodium classes are not found at runtime), so shader testing happens in the modpack instead.
 
@@ -121,10 +144,12 @@ Iris and Sodium come from the Modrinth maven as compile-only dependencies; no th
 - Existing client configs keep `collisionRaysPerSecond = 5` until edited.
 - The NewtonThree cone ignores clustering and collision. It follows the single thruster only.
 - Thruster dyes, fluid tints and CPS particle types are ignored. Only the Rocketify style sets the colour.
-- The in-game checks under Iris with Solas and the frame-rate check with about 30 engines had not been done when this README was written. See `docs/superpowers/release-checklist-0.2.0.md`.
+- The in-game checks under Iris with Solas and the frame-rate check with about 30 engines had not been done when this README was written. See `docs/superpowers/release-checklist-0.3.0.md`.
 
 ## Licence and credits
 
 MIT licence. Author: itsRobby8158.
+
+Version 0.3.0 also includes fixes from another contributor (branch `agy-0.3.0`): plumes now draw after the deferred sky pass under shaders, and shock diamonds fade before the tail.
 
 Rocketify Plume builds on Create Propulsion: Simulated, Sable and Create, and is designed for use with Iris and Sodium. It is an independent mod and is not affiliated with them.
