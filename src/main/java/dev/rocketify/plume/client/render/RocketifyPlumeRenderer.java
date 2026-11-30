@@ -75,6 +75,12 @@ public final class RocketifyPlumeRenderer {
     private static final Vector3d CENTROID = new Vector3d();
     private static final Vector3d AXIS = new Vector3d();
     private static final Vector3d LERP_TARGET = new Vector3d();
+    /** The cluster's drawn bend for this frame: world space, then the leader's frame-local space. */
+    private static final Vector3d BEND = new Vector3d();
+    /** The drawn bend in plume-local space (after undoing the axis rotation). */
+    private static final Vector3f BEND_LOCAL = new Vector3f();
+    /** Time constant, in seconds, of the per-frame ease of the drawn bend. */
+    private static final double BEND_EASE_TAU = 0.25;
 
     private RocketifyPlumeRenderer() {
     }
@@ -104,14 +110,17 @@ public final class RocketifyPlumeRenderer {
         if (distanceSqr > maxDistance * maxDistance) {
             return;
         }
-        toLeaderFrame(be, partialTicks);
-
         StyleParams style = StyleTable.of(cluster.style);
         float brightness = ClientConfig.BRIGHTNESS.get().floatValue();
-        double length = easeDrawn(cluster, lengthOf(cluster), brightness * cluster.fade);
+        double dt = frameSeconds(cluster);
+        double length = easeDrawn(cluster, dt, lengthOf(cluster), brightness * cluster.fade);
+        easeBend(cluster, dt);
         if (!(length > 0)) {
             return;
         }
+        BEND.set(cluster.bendX, cluster.bendY, cluster.bendZ);
+        toLeaderFrame(be, partialTicks);
+        PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION);
 
         PlumeShape shape = SHAPE.reset();
         shape.style = style;
@@ -121,6 +130,7 @@ public final class RocketifyPlumeRenderer {
         shape.seed = pos.hashCode();
         shape.brightness = cluster.drawnBrightness;
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
+        applyBend(shape);
 
         Lod lod = Lod.forDistance(Math.sqrt(distanceSqr), ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get());
         float time = ((level.getGameTime() % TIME_WRAP_TICKS) + partialTicks) / 20f;
@@ -133,7 +143,7 @@ public final class RocketifyPlumeRenderer {
         try {
             // The pose origin is the leader block's corner; the centroid is now in the same frame-local space.
             ms.translate(CENTROID.x - pos.getX(), CENTROID.y - pos.getY(), CENTROID.z - pos.getZ());
-            ms.mulPose(PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION));
+            ms.mulPose(ROTATION);
             PoseStack.Pose pose = ms.last();
             if (deferForShaders) {
                 // Shaderpacks with separateEntityDraws=false (e.g. Solas) flush block entities before deferred1,
@@ -158,15 +168,22 @@ public final class RocketifyPlumeRenderer {
     }
 
     /**
-     * Eases the cluster's drawn length and brightness toward their targets by the time since the cluster was last
-     * drawn (frame-rate independent, tau {@link #DRAW_EASE_TAU}), and returns the drawn length. The first frame of
-     * a cluster has no previous time and eases nothing, so a new cluster (drawn length 0) grows in over the
-     * following frames. A non-finite target counts as 0.
+     * Seconds since the cluster was last drawn, capped at {@link #MAX_FRAME_SECONDS}, and records this frame. The
+     * first frame of a cluster has no previous time and gives 0, so it eases nothing.
      */
-    private static double easeDrawn(PlumeCluster cluster, double targetLength, float targetBrightness) {
+    private static double frameSeconds(PlumeCluster cluster) {
         long now = System.nanoTime();
         double dt = cluster.lastFrameNanos == 0 ? 0 : Math.min((now - cluster.lastFrameNanos) / 1e9, MAX_FRAME_SECONDS);
         cluster.lastFrameNanos = now;
+        return dt;
+    }
+
+    /**
+     * Eases the cluster's drawn length and brightness toward their targets over {@code dt} seconds (frame-rate
+     * independent, tau {@link #DRAW_EASE_TAU}), and returns the drawn length. A new cluster (drawn length 0) grows
+     * in over the frames after its first. A non-finite target counts as 0.
+     */
+    private static double easeDrawn(PlumeCluster cluster, double dt, double targetLength, float targetBrightness) {
         double length = targetLength > 0 && targetLength < Double.POSITIVE_INFINITY ? targetLength : 0;
         double brightness = targetBrightness > 0 && targetBrightness < Float.POSITIVE_INFINITY ? targetBrightness : 0;
         cluster.drawnLength = (float) PlumeMath.ease(cluster.drawnLength, length, dt, DRAW_EASE_TAU);
@@ -197,6 +214,55 @@ public final class RocketifyPlumeRenderer {
         pose.transformPositionInverse(CENTROID);
         pose.transformNormalInverse(AXIS);
         normalizeAxis();
+        // The bend is a direction times a strength: rotate it like the axis and keep its length.
+        double bendLength = BEND.length();
+        if (bendLength > 0) {
+            pose.transformNormalInverse(BEND);
+            double rotated = BEND.length();
+            BEND.mul(rotated > 1e-9 ? bendLength / rotated : 0);
+        }
+    }
+
+    /**
+     * Eases the cluster's drawn world bend toward its target over {@code dt} seconds (tau {@link #BEND_EASE_TAU}).
+     * A non-finite target counts as 0. While the plume hits something the target is 0 (the mesh draws a hit plume
+     * straight), so the bend eases back in from straight once the hit clears instead of popping in.
+     */
+    private static void easeBend(PlumeCluster cluster, double dt) {
+        boolean hit = cluster.hasResult && cluster.hit;
+        cluster.bendX = (float) PlumeMath.ease(cluster.bendX, hit ? 0 : finiteOrZero(cluster.bendTx), dt, BEND_EASE_TAU);
+        cluster.bendY = (float) PlumeMath.ease(cluster.bendY, hit ? 0 : finiteOrZero(cluster.bendTy), dt, BEND_EASE_TAU);
+        cluster.bendZ = (float) PlumeMath.ease(cluster.bendZ, hit ? 0 : finiteOrZero(cluster.bendTz), dt, BEND_EASE_TAU);
+    }
+
+    private static double finiteOrZero(double v) {
+        return Double.isFinite(v) ? v : 0;
+    }
+
+    /**
+     * Fills the shape's plume-local bend from {@link #BEND} (already in the leader's frame-local space): undoes the
+     * axis rotation (the same {@link #ROTATION} the mesh is drawn with), so plume-local Y is the axis, and drops
+     * that axial component. The mesh moves rings toward {@code (bendX, bendZ)}, which the rotation and pose carry
+     * back to the world bend direction, i.e. away from the sideways travel. No bend when disabled or at 0 degrees.
+     */
+    private static void applyBend(PlumeShape shape) {
+        double maxDeg = ClientConfig.BEND_MAX_ANGLE_DEG.get();
+        if (!ClientConfig.PLUME_BEND.get() || !(maxDeg > 0)) {
+            return;
+        }
+        ROTATION.transformInverse(BEND_LOCAL.set((float) BEND.x, (float) BEND.y, (float) BEND.z));
+        float strength = (float) Math.sqrt(BEND_LOCAL.x * BEND_LOCAL.x + BEND_LOCAL.z * BEND_LOCAL.z);
+        if (!(strength > 1e-4f)) {
+            return;
+        }
+        if (strength > 1f) {
+            BEND_LOCAL.x /= strength;
+            BEND_LOCAL.z /= strength;
+            strength = 1f;
+        }
+        shape.bendX = BEND_LOCAL.x;
+        shape.bendZ = BEND_LOCAL.z;
+        shape.bendAngleRad = (float) Math.toRadians(maxDeg * strength);
     }
 
     /** Normalizes {@link #AXIS}; a degenerate one (opposite axes lerped to zero) points straight down. */

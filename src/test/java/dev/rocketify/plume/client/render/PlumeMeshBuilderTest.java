@@ -489,6 +489,149 @@ class PlumeMeshBuilderTest {
         assertEquals(0, recordDepthHull(shape(PlumeStyle.PLASMA, 0, 0), Lod.NEAR, 0).vertices.size());
     }
 
+    private static final float BEND_ANGLE = (float) Math.toRadians(60);
+
+    private static PlumeShape bent(PlumeShape s) {
+        s.bendX = 1;
+        s.bendZ = 0;
+        s.bendAngleRad = BEND_ANGLE;
+        return s;
+    }
+
+    /** Bend start for a 0.4-radius Plasma plume of this length: the end of its last diamond cell, or 0.7. */
+    private static double plasmaStartT(float length) {
+        double[] c = new double[8], h = new double[8], r = new double[8], a = new double[8];
+        int n = PlumeMath.diamondCells(length, 0.4, length, 8, c, h, r, a);
+        return PlumeMath.bendStartT(n == 0 ? Double.NaN : c[n - 1] + h[n - 1]);
+    }
+
+    @Test
+    void straightWhenNoBend() {
+        for (Lod lod : Lod.values()) {
+            List<V> plain = record(shape(PlumeStyle.PLASMA, 20, 20), lod, 2.3f).vertices;
+            PlumeShape noDirection = shape(PlumeStyle.PLASMA, 20, 20);
+            noDirection.bendAngleRad = BEND_ANGLE;
+            assertEquals(plain, record(noDirection, lod, 2.3f).vertices, lod + ": zero direction");
+            PlumeShape noAngle = shape(PlumeStyle.PLASMA, 20, 20);
+            noAngle.bendX = 1;
+            assertEquals(plain, record(noAngle, lod, 2.3f).vertices, lod + ": zero angle");
+        }
+    }
+
+    /** Mean x and z of the shell vertices on the ring at distance {@code d} (within 1e-4). */
+    private static double[] ringCentroid(List<V> shell, double d) {
+        double x = 0, z = 0;
+        int n = 0;
+        for (V v : shell) {
+            if (Math.abs(-v.y() - d) < 1e-4) {
+                x += v.x();
+                z += v.z();
+                n++;
+            }
+        }
+        assertTrue(n > 0, "no ring at d=" + d);
+        return new double[] {x / n, z / n};
+    }
+
+    @Test
+    void tipShiftsOppositeTravel() {
+        float length = 20;
+        double startT = plasmaStartT(length);
+        double tip = PlumeMath.bendTipOffset(length, startT, BEND_ANGLE);
+        assertTrue(tip > 1, "a visible tip offset: " + tip);
+        for (Lod lod : Lod.values()) {
+            List<V> straightAll = record(shape(PlumeStyle.PLASMA, length, length), lod, 2.3f).vertices;
+            List<V> bentAll = record(bent(shape(PlumeStyle.PLASMA, length, length)), lod, 2.3f).vertices;
+            int shells = lod == Lod.FAR ? 2 : 3;
+            for (int shell = 0; shell < shells; shell++) {
+                List<V> straight = shellSlice(straightAll, lod, shell);
+                List<V> bentShell = shellSlice(bentAll, lod, shell);
+                for (int k = 0; k < lod.rings; k++) {
+                    double d = (double) length * k / (lod.rings - 1);
+                    double t = d / length;
+                    double[] s = ringCentroid(straight, (float) d);
+                    double[] b = ringCentroid(bentShell, (float) d);
+                    String what = lod + " shell " + shell + " ring " + k;
+                    assertEquals(s[1], b[1], 1e-6, what + " z unchanged");
+                    double expected = tip * PlumeMath.bendWeight(t, startT);
+                    assertEquals(expected, b[0] - s[0], 1e-3, what + " x shift");
+                    if (t <= startT) {
+                        assertEquals(0, b[0] - s[0], 1e-6, what + " straight before the bend start");
+                    }
+                }
+                double[] s = ringCentroid(straight, length);
+                double[] b = ringCentroid(bentShell, length);
+                assertEquals(tip, b[0] - s[0], 1e-3, lod + " shell " + shell + " tip");
+                assertTrue(b[0] - s[0] > 0, "tip moves along +bendX");
+            }
+        }
+    }
+
+    @Test
+    void diamondsStayStraight() {
+        double startT = plasmaStartT(20);
+        double[] c = new double[8], h = new double[8], r = new double[8], a = new double[8];
+        int n = PlumeMath.diamondCells(20, 0.4, 20, 8, c, h, r, a);
+        assertTrue(n >= 2);
+        List<V> straightAll = record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, 0.6f).vertices;
+        List<V> straight = straightAll.subList(3 * shellVertices(Lod.NEAR), straightAll.size());
+        List<V> bentAll = record(bent(shape(PlumeStyle.PLASMA, 20, 20)), Lod.NEAR, 0.6f).vertices;
+        List<V> bentDiamonds = bentAll.subList(3 * shellVertices(Lod.NEAR), bentAll.size());
+        assertEquals(n * 64, bentDiamonds.size());
+        for (int i = 0; i < n; i++) {
+            assertTrue(c[i] <= startT, "diamond " + i + " centred before the bend start");
+            assertEquals(straight.subList(64 * i, 64 * (i + 1)), bentDiamonds.subList(64 * i, 64 * (i + 1)),
+                    "diamond " + i);
+        }
+    }
+
+    @Test
+    void hitPlumeIsStraight() {
+        for (Lod lod : Lod.values()) {
+            List<V> straight = record(hitShape(PlumeStyle.PLASMA, 20, 17), lod, 1.4f).vertices;
+            List<V> bentHit = record(bent(hitShape(PlumeStyle.PLASMA, 20, 17)), lod, 1.4f).vertices;
+            assertEquals(straight, bentHit, lod.toString());
+            PlumeShape hullShape = bent(hitShape(PlumeStyle.PLASMA, 20, 17));
+            assertEquals(recordDepthHull(hitShape(PlumeStyle.PLASMA, 20, 17), lod, 1.4f).vertices,
+                    recordDepthHull(hullShape, lod, 1.4f).vertices, lod + " hull");
+        }
+    }
+
+    @Test
+    void depthHullMatchesBentShell() {
+        for (PlumeStyle style : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            PlumeShape s = bent(shape(style, 20, 20));
+            List<V> all = record(s, Lod.NEAR, 2.3f).vertices;
+            List<V> hull = recordDepthHull(s, Lod.NEAR, 2.3f).vertices;
+            int sheathIndex = StyleTable.of(style).streaks() ? 2 : 1;
+            assertSamePositions(shellSlice(all, Lod.NEAR, sheathIndex), hull, style + " bent sheath");
+            assertNotEquals(record(shape(style, 20, 20), Lod.NEAR, 2.3f).vertices, all, style + " is bent");
+        }
+        PlumeShape far = bent(shape(PlumeStyle.PLASMA, 20, 20));
+        assertSamePositions(shellSlice(record(far, Lod.FAR, 0.8f).vertices, Lod.FAR, 0),
+                recordDepthHull(far, Lod.FAR, 0.8f).vertices, "FAR bent body");
+    }
+
+    @Test
+    void localBendMapsBackToWorldBend() {
+        // The renderer draws local vertices through mulPose(axisRotation) and takes the world bend into local
+        // space with transformInverse; a local (bendX, 0, bendZ) offset must map back onto the world bend.
+        double ax = 0.6, ay = -0.7, az = 0.39;
+        double n = Math.sqrt(ax * ax + ay * ay + az * az);
+        ax /= n; ay /= n; az /= n;
+        // World bend perpendicular to the axis: axis x (0, 0, 1), scaled to strength 0.8.
+        org.joml.Vector3f world = new org.joml.Vector3f((float) ay, (float) -ax, 0).normalize(0.8f);
+        org.joml.Quaternionf rotation = PlumeFrame.axisRotation(ax, ay, az, new org.joml.Quaternionf());
+        org.joml.Vector3f local = rotation.transformInverse(new org.joml.Vector3f(world));
+        assertEquals(0, local.y, 1e-5, "a perpendicular bend has no axial (local Y) part");
+        org.joml.Vector3f back = rotation.transform(new org.joml.Vector3f(local.x, 0, local.z));
+        assertEquals(world.x, back.x, 1e-5);
+        assertEquals(world.y, back.y, 1e-5);
+        assertEquals(world.z, back.z, 1e-5);
+        org.joml.Vector3f axis = rotation.transform(new org.joml.Vector3f(0, -1, 0));
+        assertEquals(ax, axis.x, 1e-5, "local -Y is the plume axis");
+    }
+
     @Test
     void lodForDistanceToleratesSwappedThresholds() {
         assertEquals(Lod.NEAR, Lod.forDistance(10, 48, 128));

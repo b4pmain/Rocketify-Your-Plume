@@ -23,6 +23,13 @@ public final class PlumeShape {
     public int maxDiamonds;
     /** False when the render type has no texture (LIGHTNING): the streak shell then draws its lines in alpha. */
     public boolean textured;
+    /**
+     * Plume-local lateral bend (in the XZ ring plane): unit direction times strength. The tail sweeps toward
+     * {@code (bendX, bendZ)}. Both 0 when the plume does not bend.
+     */
+    public float bendX, bendZ;
+    /** Tip angle of the bend off the axis, in radians: the maximum angle times the strength. */
+    public float bendAngleRad;
 
     public PlumeShape() {
         reset();
@@ -42,6 +49,9 @@ public final class PlumeShape {
         seed = 0;
         maxDiamonds = 0;
         textured = true;
+        bendX = 0;
+        bendZ = 0;
+        bendAngleRad = 0;
         return this;
     }
 }

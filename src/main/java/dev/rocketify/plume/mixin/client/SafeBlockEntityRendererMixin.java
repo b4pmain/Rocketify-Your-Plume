@@ -33,22 +33,42 @@ public abstract class SafeBlockEntityRendererMixin {
                 || !(PlumeActivity.isActive(thruster) || PlumeTracking.sourceFor(thruster) != null)) {
             return original;
         }
-        double reach = rocketify$leaderReach(thruster);
+        PlumeCluster leading = rocketify$ledCluster(thruster);
+        double reach = leading != null ? leading.reach : Double.NaN;
         if (!(reach >= 0 && reach < Double.POSITIVE_INFINITY)) {
             reach = Math.min(PlumeMath.HARD_MAX_LENGTH, Math.max(SyncedServerValues.singleEngineMaxLength(),
                     Math.max(SyncedServerValues.multiblockMaxLength(), SyncedServerValues.clusterMaxLength())));
+        } else {
+            reach += rocketify$bendReach(leading);
         }
         return original.inflate(reach + ClientConfig.SPLASH_MAX_RADIUS.get() + 2.0);
     }
 
-    /** The cluster's reach when {@code thruster} leads a cluster, otherwise NaN (so the fallback bound applies). */
+    /** The cluster {@code thruster} leads, or null (so the fallback bound applies). */
     @Unique
-    private static double rocketify$leaderReach(AbstractThrusterBlockEntity thruster) {
+    private static PlumeCluster rocketify$ledCluster(AbstractThrusterBlockEntity thruster) {
         PlumeSource source = PlumeTracking.sourceFor(thruster);
         if (source == null) {
-            return Double.NaN;
+            return null;
         }
         PlumeCluster cluster = PlumeRegistries.instance().clusterFor(source);
-        return cluster != null && cluster.leader == source ? cluster.reach : Double.NaN;
+        return cluster != null && cluster.leader == source ? cluster : null;
+    }
+
+    /**
+     * Extra sideways room for a bent tail: {@code length * tan(maxAngle)} while the cluster's drawn bend is
+     * non-zero (and bending is on), otherwise 0 so the bound is unchanged.
+     */
+    @Unique
+    private static double rocketify$bendReach(PlumeCluster cluster) {
+        float bx = cluster.bendX;
+        float by = cluster.bendY;
+        float bz = cluster.bendZ;
+        double maxDeg = ClientConfig.BEND_MAX_ANGLE_DEG.get();
+        if (!(bx * bx + by * by + bz * bz > 0) || !ClientConfig.PLUME_BEND.get() || !(maxDeg > 0)) {
+            return 0;
+        }
+        double extra = cluster.drawnLength * Math.tan(Math.toRadians(maxDeg));
+        return extra >= 0 && extra < Double.POSITIVE_INFINITY ? extra : 0;
     }
 }

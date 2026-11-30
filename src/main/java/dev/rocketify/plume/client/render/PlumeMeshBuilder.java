@@ -17,6 +17,11 @@ import dev.rocketify.plume.style.StyleTable;
  * <p>{@link #buildDepthHull} emits only the outermost shell at the Lod (sheath, or body at FAR) and the splash,
  * with exactly the geometry {@link #build} gives them.
  *
+ * <p>Bend: when the shape carries a lateral bend ({@link PlumeShape#bendX}, {@link PlumeShape#bendZ},
+ * {@link PlumeShape#bendAngleRad}) and is not hit, every shell ring at fraction t is moved sideways by
+ * {@code bendTipOffset(length, startT, angle) * bendWeight(t, startT)}, with startT from the last diamond cell. The
+ * diamonds before startT and the splash never move.
+ *
  * <p>One instance owns its scratch arrays and is not thread-safe; {@link #build} does not allocate.
  */
 public final class PlumeMeshBuilder {
@@ -91,6 +96,9 @@ public final class PlumeMeshBuilder {
     private final float[] ringRadius = new float[MAX_RINGS];
     private final float[] ringHalfD = new float[MAX_RINGS];
     private final float[] ringAlpha = new float[MAX_RINGS];
+    /** Lateral bend offset per ring; only read while {@link #bending}. */
+    private final float[] ringOx = new float[MAX_RINGS];
+    private final float[] ringOz = new float[MAX_RINGS];
     /** Scroll offset per quad column; uniform except on the streak shell. */
     private final float[] columnScroll = new float[MAX_SEGMENTS];
     private final float[] splashRadii = new float[SPLASH_ALPHA.length];
@@ -104,6 +112,12 @@ public final class PlumeMeshBuilder {
     private double flow;
     private float scroll;
     private int jitterFrame;
+    /** True when this build bends the tail; when false the geometry is exactly the unbent mesh. */
+    private boolean bending;
+    private double bendStart;
+    private double bendTip;
+    private double bendDirX;
+    private double bendDirZ;
     // Per-shell state, set by shell().
     private int shellKind;
     private int jitterKey;
@@ -178,7 +192,31 @@ public final class PlumeMeshBuilder {
         flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
         scroll = frac(flow); // the texture repeats, so only the fraction matters
         jitterFrame = (int) Math.floor(timeSeconds * JITTER_RATE);
+        setUpBend(s);
         return true;
+    }
+
+    /**
+     * Sets the bend for this build: off for a hit plume, a zero direction or a zero angle. The bend starts at the
+     * end of the last diamond cell (or {@link PlumeMath#BEND_TAIL_START}); the cells come from {@link #begin} at
+     * every Lod, so the bend is the same at every Lod and for the depth hull.
+     */
+    private void setUpBend(PlumeShape s) {
+        double dirLength = Math.sqrt((double) s.bendX * s.bendX + (double) s.bendZ * s.bendZ);
+        bending = !s.hit && dirLength > 1e-6 && s.bendAngleRad > 0 && s.bendAngleRad < Math.PI / 2;
+        if (!bending) {
+            return;
+        }
+        double lastEnd = diamondCount > 0 ? diamondT[diamondCount - 1] + diamondHalfT[diamondCount - 1] : Double.NaN;
+        bendStart = PlumeMath.bendStartT(lastEnd);
+        bendTip = PlumeMath.bendTipOffset(s.length, bendStart, s.bendAngleRad);
+        bendDirX = s.bendX / dirLength;
+        bendDirZ = s.bendZ / dirLength;
+    }
+
+    /** Lateral bend offset magnitude at fraction {@code t} of the length; only valid while {@link #bending}. */
+    private double bendOffset(double t) {
+        return bendTip * PlumeMath.bendWeight(t, bendStart);
     }
 
     private void end() {
@@ -224,6 +262,11 @@ public final class PlumeMeshBuilder {
             ringRadius[k] = (float) (radiusMul * bodyRadius(d));
             ringHalfD[k] = (float) (d / 2);
             ringAlpha[k] = alpha * tailFade(t);
+            if (bending) {
+                double offset = bendOffset(d / shape.length);
+                ringOx[k] = (float) (offset * bendDirX);
+                ringOz[k] = (float) (offset * bendDirZ);
+            }
         }
         for (int j = 0; j < segments; j++) {
             if (kind == SHELL_STREAK) {
@@ -278,7 +321,14 @@ public final class PlumeMeshBuilder {
                         : LINE_GAP_ALPHA;
             }
         }
-        sink.vertex(r * cos[j], ringY[k], r * sin[j], withAlpha(argb, alpha),
+        float x = r * cos[j];
+        float z = r * sin[j];
+        if (bending) {
+            // Branch rather than add a zero offset, so an unbent mesh keeps its exact floats (including -0.0).
+            x += ringOx[k];
+            z += ringOz[k];
+        }
+        sink.vertex(x, ringY[k], z, withAlpha(argb, alpha),
                 shellU0 + U_SPAN * j / segments, ringHalfD[k] - columnScroll[quad]);
     }
 
@@ -296,20 +346,35 @@ public final class PlumeMeshBuilder {
             float yc = (float) -centre;
             float yFront = (float) (-centre + halfLength);
             float yBack = (float) (-centre - halfLength);
+            // A diamond centred past the bend start moves with the shell at its centre; earlier ones never move.
+            boolean shifted = bending && diamondT[i] > bendStart;
+            float ox = 0;
+            float oz = 0;
+            if (shifted) {
+                double offset = bendOffset(diamondT[i]);
+                ox = (float) (offset * bendDirX);
+                oz = (float) (offset * bendDirZ);
+            }
             for (int j = 0; j < DIAMOND_SEGMENTS; j++) {
                 float x0 = re * DIAMOND_COS[j];
                 float z0 = re * DIAMOND_SIN[j];
                 float x1 = re * DIAMOND_COS[j + 1];
                 float z1 = re * DIAMOND_SIN[j + 1];
-                sink.vertex(0, yFront, 0, tip, DIAMOND_U, DIAMOND_V);
-                sink.vertex(0, yFront, 0, tip, DIAMOND_U, DIAMOND_V);
+                if (shifted) {
+                    x0 += ox;
+                    z0 += oz;
+                    x1 += ox;
+                    z1 += oz;
+                }
+                sink.vertex(ox, yFront, oz, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(ox, yFront, oz, tip, DIAMOND_U, DIAMOND_V);
                 sink.vertex(x1, yc, z1, equator, DIAMOND_U, DIAMOND_V);
                 sink.vertex(x0, yc, z0, equator, DIAMOND_U, DIAMOND_V);
 
                 sink.vertex(x0, yc, z0, equator, DIAMOND_U, DIAMOND_V);
                 sink.vertex(x1, yc, z1, equator, DIAMOND_U, DIAMOND_V);
-                sink.vertex(0, yBack, 0, tip, DIAMOND_U, DIAMOND_V);
-                sink.vertex(0, yBack, 0, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(ox, yBack, oz, tip, DIAMOND_U, DIAMOND_V);
+                sink.vertex(ox, yBack, oz, tip, DIAMOND_U, DIAMOND_V);
             }
             written += 2 * DIAMOND_SEGMENTS * 4;
         }
