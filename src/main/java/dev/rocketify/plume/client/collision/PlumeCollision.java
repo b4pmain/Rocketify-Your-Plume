@@ -56,8 +56,8 @@ public final class PlumeCollision {
     public static void update(PlumeCluster c, long gameTime) {
         // A new leader drops the old result and requests an immediate (budget-permitting) cast.
         c.syncCollisionLeader();
-        int interval = RayBudget.intervalFor(ClientConfig.COLLISION_RAYS_PER_SECOND.get());
-        if (interval < 0) {
+        int rate = ClientConfig.COLLISION_RAYS_PER_SECOND.get();
+        if (rate <= 0) {
             c.hit = false;
             c.cutTarget = (float) RocketifyPlumeRenderer.lengthOf(c);
             c.hasResult = true;
@@ -65,7 +65,7 @@ public final class PlumeCollision {
             return;
         }
         if (!RayBudget.shouldCast(c.rayPending, gameTime, c.lastRayTime, RayBudget.phase(c.leader.sortKey()),
-                interval)) {
+                rate)) {
             return;
         }
         if (!(c.leader instanceof ThrusterPlumeSource source)) {

@@ -58,8 +58,9 @@ public final class ClientConfig {
                 .comment("How often, in ticks, clusters are rebuilt.")
                 .defineInRange("clusterRebuildTicks", 10, 1, 100);
         COLLISION_RAYS_PER_SECOND = b
-                .comment("Collision ray casts per second for each plume. 0 disables plume collision.")
-                .defineInRange("collisionRaysPerSecond", 5, 0, 20);
+                .comment("Collision ray casts per second for each plume (spread evenly, so 8 casts at gaps of 2-3 ticks).",
+                        "0 disables plume collision.")
+                .defineInRange("collisionRaysPerSecond", 8, 0, 20);
         MAX_RAYS_PER_TICK = b
                 .comment("Global budget of collision rays cast per tick across all plumes. Each collision refresh casts",
                         "5 rays, so the minimum is 5. Use collisionRaysPerSecond = 0 to disable collision.")

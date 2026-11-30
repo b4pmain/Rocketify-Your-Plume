@@ -57,7 +57,7 @@ Client config: `rocketify_plume-client.toml`.
 | `clusterMaxAngleDeg` | 10.0 | 0.0 - 90.0 | Maximum angle, in degrees, between thruster directions for them to cluster. |
 | `clusterWidthScale` | 1.0 | 0.1 - 4.0 | Scale applied to the width of a clustered plume. |
 | `clusterRebuildTicks` | 10 | 1 - 100 | How often, in ticks, clusters are rebuilt. |
-| `collisionRaysPerSecond` | 5 | 0 - 20 | Collision ray casts per second for each plume. 0 disables plume collision. |
+| `collisionRaysPerSecond` | 8 | 0 - 20 | Collision ray casts per second for each plume. Any whole rate works (8 casts at gaps of 2-3 ticks, not rounded to a divisor of 20). 0 disables plume collision. |
 | `maxRaysPerTick` | 256 | 5 - 4096 | Global budget of collision rays cast per tick across all plumes. Each collision refresh casts 5 rays, hence the minimum. Use `collisionRaysPerSecond = 0` to turn collision off. |
 | `splashSpread` | 0.35 | 0.0 - 2.0 | How strongly a plume spreads out when it hits a surface. |
 | `splashMaxRadius` | 12 | 0 - 64 | Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash. |

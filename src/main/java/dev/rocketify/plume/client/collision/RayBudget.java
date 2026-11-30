@@ -26,30 +26,33 @@ public final class RayBudget {
         return true;
     }
 
-    /** True on the ticks where {@code (gameTime + phase) % interval == 0}; the interval is clamped to at least 1. */
-    public static boolean isDue(long gameTime, int phase, int interval) {
-        return Math.floorMod(gameTime + phase, (long) Math.max(1, interval)) == 0;
+    /**
+     * True on the ticks where {@code floor((t + phase) * r / 20)} steps up, which gives exactly {@code r} due ticks
+     * in any 20 consecutive ticks (gaps differ by at most one). The rate is clamped to 20; zero or less is never due.
+     */
+    public static boolean isDue(long gameTime, int phase, int raysPerSecond) {
+        if (raysPerSecond <= 0) {
+            return false;
+        }
+        long r = Math.min(raysPerSecond, 20);
+        long t = gameTime + phase;
+        return Math.floorDiv(t * r, 20L) != Math.floorDiv((t - 1) * r, 20L);
     }
 
     /**
      * Whether a cluster casts this tick: never twice for one game time (a paused game repeats it), otherwise
      * when a cast is pending (refused by the budget, or requested by a reset) or its phase is due.
      */
-    public static boolean shouldCast(boolean pending, long gameTime, long lastRayTime, int phase, int interval) {
-        return gameTime != lastRayTime && (pending || isDue(gameTime, phase, interval));
+    public static boolean shouldCast(boolean pending, long gameTime, long lastRayTime, int phase, int raysPerSecond) {
+        return gameTime != lastRayTime && (pending || isDue(gameTime, phase, raysPerSecond));
     }
 
-    /** Ticks between casts for a rays-per-second setting, or -1 when collision is disabled. */
-    public static int intervalFor(int raysPerSecond) {
-        return raysPerSecond <= 0 ? -1 : Math.max(1, Math.round(20f / raysPerSecond));
-    }
-
-    /** A well-mixed, non-negative phase for a stable key, so neighbouring keys land on different ticks. */
+    /** A well-mixed, phase in [0, 20) for a stable key, so neighbouring keys land on different ticks. */
     public static int phase(long key) {
         long h = key;
         h = (h ^ (h >>> 30)) * 0xBF58476D1CE4E5B9L;
         h = (h ^ (h >>> 27)) * 0x94D049BB133111EBL;
         h ^= h >>> 31;
-        return (int) (h >>> 33);
+        return (int) ((h >>> 33) % 20);
     }
 }

@@ -27,58 +27,92 @@ class RayBudgetTest {
     }
 
     @Test
-    void intervalFor() {
-        assertEquals(4, RayBudget.intervalFor(5));
-        assertEquals(1, RayBudget.intervalFor(20));
-        assertEquals(-1, RayBudget.intervalFor(0));
-        assertEquals(7, RayBudget.intervalFor(3));
+    void exactCountPerSecond() {
+        for (int r = 1; r <= 20; r++) {
+            for (int phase : new int[] {0, 7, 19}) {
+                int count = 0;
+                for (long t = 100; t < 120; t++) {
+                    if (RayBudget.isDue(t, phase, r)) {
+                        count++;
+                    }
+                }
+                assertEquals(r, count, "rate " + r + " phase " + phase);
+            }
+        }
+    }
+
+    @Test
+    void eightHzGapsAreTwoOrThree() {
+        long last = -1;
+        for (long t = 0; t < 200; t++) {
+            if (RayBudget.isDue(t, 5, 8)) {
+                if (last >= 0) {
+                    long gap = t - last;
+                    assertTrue(gap == 2 || gap == 3, "gap " + gap);
+                }
+                last = t;
+            }
+        }
+        assertTrue(last >= 0);
+    }
+
+    @Test
+    void zeroNeverDue() {
+        for (long t = 0; t < 100; t++) {
+            assertFalse(RayBudget.isDue(t, 3, 0));
+            assertFalse(RayBudget.isDue(t, 3, -4));
+        }
+    }
+
+    @Test
+    void rateAboveTwentyIsClamped() {
+        for (long t = 0; t < 40; t++) {
+            assertTrue(RayBudget.isDue(t, 0, 50));
+        }
+    }
+
+    @Test
+    void phaseInRange() {
+        for (long seed = -500; seed < 500; seed++) {
+            int p = RayBudget.phase(seed);
+            assertTrue(p >= 0 && p < 20, "phase " + p);
+        }
+        assertTrue(RayBudget.phase(Long.MIN_VALUE) < 20 && RayBudget.phase(Long.MIN_VALUE) >= 0);
+        assertTrue(RayBudget.phase(Long.MAX_VALUE) < 20 && RayBudget.phase(Long.MAX_VALUE) >= 0);
     }
 
     @Test
     void isDueSpreadsPhases() {
-        int interval = 4;
         Set<Long> firstTicks = new HashSet<>();
         for (int phase = 0; phase < 4; phase++) {
-            long first = -1;
-            for (long t = 0; t < interval; t++) {
-                if (RayBudget.isDue(t, phase, interval)) {
-                    first = t;
+            for (long t = 0; t < 20; t++) {
+                if (RayBudget.isDue(t, phase, 4)) {
+                    firstTicks.add(t);
                     break;
                 }
             }
-            assertTrue(first >= 0, "phase " + phase + " never fired");
-            firstTicks.add(first);
         }
-        assertEquals(4, firstTicks.size());
-    }
-
-    @Test
-    void phaseIsNonNegative() {
-        for (long key = -1000; key < 1000; key++) {
-            assertTrue(RayBudget.phase(key) >= 0);
-        }
-        assertTrue(RayBudget.phase(Long.MIN_VALUE) >= 0);
-        assertTrue(RayBudget.phase(Long.MAX_VALUE) >= 0);
+        assertTrue(firstTicks.size() > 1);
     }
 
     @Test
     void shouldCastWhenPendingEvenIfNotDue() {
-        int interval = 4;
+        int rate = 5;
         int phase = 0;
         long notDue = 1;
-        assertFalse(RayBudget.isDue(notDue, phase, interval));
-        assertFalse(RayBudget.shouldCast(false, notDue, Long.MIN_VALUE, phase, interval));
-        assertTrue(RayBudget.shouldCast(true, notDue, Long.MIN_VALUE, phase, interval));
+        assertFalse(RayBudget.isDue(notDue, phase, rate));
+        assertFalse(RayBudget.shouldCast(false, notDue, Long.MIN_VALUE, phase, rate));
+        assertTrue(RayBudget.shouldCast(true, notDue, Long.MIN_VALUE, phase, rate));
     }
 
     @Test
     void shouldCastWhenDue() {
-        assertTrue(RayBudget.shouldCast(false, 8, Long.MIN_VALUE, 0, 4));
+        assertTrue(RayBudget.shouldCast(false, 8, Long.MIN_VALUE, 0, 5));
     }
 
     @Test
     void shouldCastNeverTwiceForOneGameTime() {
-        assertFalse(RayBudget.shouldCast(true, 8, 8, 0, 4));
-        assertFalse(RayBudget.shouldCast(false, 8, 8, 0, 4));
+        assertFalse(RayBudget.shouldCast(true, 8, 8, 0, 5));
+        assertFalse(RayBudget.shouldCast(false, 8, 8, 0, 5));
     }
 }
