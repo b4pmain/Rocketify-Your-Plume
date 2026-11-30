@@ -315,6 +315,33 @@ class PlumeRegistryTest {
     }
 
     @Test
+    void clusterListsItsMembers() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = twoByTwo(registry);
+        FakeSource far = new FakeSource(9, 50, 50);
+        registry.add(far);
+        registry.tick(1);
+
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertEquals(4, c.count);
+        List<PlumeSource> members = new ArrayList<>();
+        for (int i = 0; i < c.count; i++) {
+            members.add(c.member(i));
+        }
+        assertTrue(members.containsAll(List.of(s)));
+        assertFalse(members.contains(far));
+
+        // Membership is refilled every tick: a dead member leaves the list.
+        s[2].alive = false;
+        registry.tick(2);
+        c = registry.clusterFor(s[0]);
+        assertEquals(3, c.count);
+        for (int i = 0; i < c.count; i++) {
+            assertNotSame(s[2], c.member(i));
+        }
+    }
+
+    @Test
     void deadMemberDropsFromCluster() {
         PlumeRegistry registry = registry();
         FakeSource leader = new FakeSource(new FakeFrame(100, 0, 0, 0), 1, 0, 0, PlumeStyle.PLASMA);

@@ -1,6 +1,7 @@
 package dev.rocketify.plume.client.cluster;
 
 import dev.rocketify.plume.style.PlumeStyle;
+import java.util.Arrays;
 
 /**
  * A group of plume sources drawn as one plume by its leader. Pooled and refilled by {@link PlumeRegistry}
@@ -13,7 +14,10 @@ import dev.rocketify.plume.style.PlumeStyle;
 public final class PlumeCluster {
     /** Member with the lowest sort key; it draws the plume. */
     public PlumeSource leader;
+    /** Number of members; {@link #member(int)} serves indices below it. */
     public int count;
+    /** The members, refilled every tick; grows geometrically and is reused. */
+    private PlumeSource[] members = new PlumeSource[4];
     /** Sum of the members' width squared. */
     public double engineEquivalent;
     /** Largest member width. */
@@ -76,6 +80,19 @@ public final class PlumeCluster {
     /** The leader the collision state belongs to. */
     public PlumeSource collisionLeader;
 
+    /** Member {@code i}, for {@code 0 <= i < count}; the leader is among them. */
+    public PlumeSource member(int i) {
+        return members[i];
+    }
+
+    /** Adds a member during the per-tick refill and counts it. */
+    void addMember(PlumeSource source) {
+        if (count == members.length) {
+            members = Arrays.copyOf(members, count * 2);
+        }
+        members[count++] = source;
+    }
+
     public void resetCollision() {
         cutTarget = 0;
         cutRendered = 0;
@@ -117,6 +134,8 @@ public final class PlumeCluster {
     /** Clears the per-tick aggregates; the collision and drawn state are kept. */
     void reset() {
         leader = null;
+        // Drop the references so a removed source is not kept alive by a pooled cluster.
+        Arrays.fill(members, 0, count, null);
         count = 0;
         engineEquivalent = 0;
         maxMemberWidth = 0;

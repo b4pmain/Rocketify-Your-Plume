@@ -27,6 +27,17 @@ class PlumeCollisionMathTest {
     }
 
     @Test
+    void closestHitWins() {
+        assertEquals(2, PlumeCollision.closest(new double[] {3, -1, 1.5, 2}, 4));
+        // A hit at distance 0 (a ray starting inside a block) counts.
+        assertEquals(1, PlumeCollision.closest(new double[] {0.5, 0, -1}, 3));
+        // Only the first n entries are read.
+        assertEquals(0, PlumeCollision.closest(new double[] {5, 1}, 1));
+        assertEquals(-1, PlumeCollision.closest(new double[] {-1, -1, Double.NaN}, 3));
+        assertEquals(-1, PlumeCollision.closest(new double[] {4}, 0));
+    }
+
+    @Test
     void nullPoseIdentity() {
         Vec3 n = new Vec3(0.3, -0.5, 0.8);
         Vec3 local = PlumeCollision.toLocalNormal(null, n);

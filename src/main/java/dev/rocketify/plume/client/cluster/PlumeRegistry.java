@@ -270,7 +270,7 @@ public final class PlumeRegistry {
             int ci = entry.clusterIndex;
             PlumeCluster c = clusters[ci];
             int width = Math.max(1, s.width());
-            c.count++;
+            c.addMember(s);
             c.engineEquivalent += (double) width * width;
             if (width > c.maxMemberWidth) {
                 c.maxMemberWidth = width;
