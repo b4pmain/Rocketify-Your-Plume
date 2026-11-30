@@ -99,4 +99,52 @@ class PlumeMathTest {
         assertEquals(3, PlumeMath.ease(3, 10, -1, 0.08), 0);
         assertEquals(10, PlumeMath.ease(3, 10, 0.8, 0.08), 0);
     }
+
+    @Test void bendStrengthBand() {
+        assertEquals(0, PlumeMath.bendStrength(30, 1), 1e-9);
+        assertEquals(1, PlumeMath.bendStrength(100, 1), 1e-9);
+        assertEquals(1, PlumeMath.bendStrength(200, 1), 1e-9);
+        assertEquals(0.5, PlumeMath.bendStrength(65, 1), 1e-9);
+        assertEquals(0, PlumeMath.bendStrength(20, 1), 1e-9);
+    }
+
+    @Test void bendStrengthClusterScale() {
+        assertEquals(0.5, PlumeMath.bendStrength(100, 4), 1e-9);
+        assertEquals(1, PlumeMath.bendStrength(100, 0.5), 1e-9);
+    }
+
+    @Test void bendStrengthNaN() { assertEquals(0, PlumeMath.bendStrength(Double.NaN, 1), 0); }
+
+    @Test void bendWeightShape() {
+        double s = 0.7;
+        assertEquals(0, PlumeMath.bendWeight(s, s), 0);
+        assertEquals(0, PlumeMath.bendWeight(0.3, s), 0);
+        assertEquals(1, PlumeMath.bendWeight(1, s), 1e-9);
+        double prev = 0;
+        for (int i = 0; i <= 100; i++) {
+            double w = PlumeMath.bendWeight(i / 100.0, s);
+            assertTrue(w >= prev, "weight must be monotonic");
+            prev = w;
+        }
+        double h = 1e-6;
+        assertTrue((PlumeMath.bendWeight(s + 2 * h, s) - PlumeMath.bendWeight(s + h, s)) / h < 1e-3, "zero slope at start");
+    }
+
+    private static double u2(double t, double startT) { double u = (t - startT) / (1 - startT); return u * u; }
+
+    @Test void bendTipAngle() {
+        double len = 20, s = 0.7, angle = Math.toRadians(60);
+        double a = PlumeMath.bendTipOffset(len, s, angle);
+        // Central difference of A*u^2 against axial distance; exact for a quadratic.
+        double h = 1e-4;
+        double slope = (a * u2(1 + h, s) - a * u2(1 - h, s)) / (2 * h * len);
+        assertEquals(1, PlumeMath.bendWeight(1, s), 1e-12);
+        assertEquals(Math.tan(angle), slope, 1e-6);
+    }
+
+    @Test void bendStartTFloor() {
+        assertEquals(0.7, PlumeMath.bendStartT(0.4), 1e-9);
+        assertEquals(0.8, PlumeMath.bendStartT(0.8), 1e-9);
+        assertEquals(0.95, PlumeMath.bendStartT(0.99), 1e-9);
+    }
 }

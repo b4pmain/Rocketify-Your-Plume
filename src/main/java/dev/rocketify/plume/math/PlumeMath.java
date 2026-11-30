@@ -157,6 +157,51 @@ public final class PlumeMath {
         return Math.toDegrees(Math.atan2(maxRadius, Math.max(length, 1e-6)));
     }
 
+    /** Sideways speed (blocks/s) where the plume tail starts to bend. */
+    public static final double BEND_SPEED_MIN = 30;
+    /** Sideways speed (blocks/s) at which the bend reaches full strength. */
+    public static final double BEND_SPEED_MAX = 100;
+    /** Earliest fraction of the plume length where the bend begins. */
+    public static final double BEND_TAIL_START = 0.7;
+    private static final double BEND_TAIL_START_MAX = 0.95;
+
+    /**
+     * Bend strength in [0,1] for a sideways speed: smoothstep over [{@link #BEND_SPEED_MIN},
+     * {@link #BEND_SPEED_MAX}], divided by the square root of the cluster size (floored at 1 engine-equivalent)
+     * so big clusters bend less. NaN gives 0.
+     */
+    public static double bendStrength(double perpSpeed, double engineEquivalent) {
+        if (Double.isNaN(perpSpeed) || Double.isNaN(engineEquivalent)) {
+            return 0;
+        }
+        return smoothstep(BEND_SPEED_MIN, BEND_SPEED_MAX, perpSpeed) / Math.sqrt(Math.max(1, engineEquivalent));
+    }
+
+    /**
+     * Share of the tip offset applied at fraction {@code t} of the length: 0 up to {@code startT}, then {@code u^2}
+     * with {@code u = (t - startT) / (1 - startT)}, reaching 1 at t = 1. Zero slope at {@code startT}.
+     */
+    public static double bendWeight(double t, double startT) {
+        if (!(t > startT)) {
+            return 0;
+        }
+        double u = Math.min(1, (t - startT) / (1 - startT));
+        return u * u;
+    }
+
+    /**
+     * Lateral offset at t = 1 for the offset curve {@code tipOffset * bendWeight(t, startT)}, chosen so the tail's
+     * tangent at the tip makes {@code angleRad} with the axis: {@code length * (1 - startT) * tan(angle) / 2}.
+     */
+    public static double bendTipOffset(double length, double startT, double angleRad) {
+        return length * (1 - startT) * Math.tan(angleRad) / 2;
+    }
+
+    /** Where the bend starts: {@link #BEND_TAIL_START} or the end of the last shock diamond if later, at most 0.95. */
+    public static double bendStartT(double lastDiamondEndT) {
+        return Math.min(BEND_TAIL_START_MAX, Math.max(BEND_TAIL_START, lastDiamondEndT));
+    }
+
     private static double smoothstep(double a, double b, double x) {
         double t = clamp((x - a) / (b - a), 0, 1);
         return t * t * (3 - 2 * t);
