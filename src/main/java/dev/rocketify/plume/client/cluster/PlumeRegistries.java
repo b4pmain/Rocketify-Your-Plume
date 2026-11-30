@@ -24,6 +24,7 @@ public final class PlumeRegistries {
                 () -> ClientConfig.CLUSTER_REBUILD_TICKS.get(),
                 () -> ClientConfig.CLUSTER_WIDTH_SCALE.get(),
                 RocketifyPlumeRenderer::lengthOf,
+                () -> ClientConfig.FADE_TICKS.get(),
                 PlumeCollision::update);
     }
 }

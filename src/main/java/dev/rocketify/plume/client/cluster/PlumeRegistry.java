@@ -12,7 +12,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Tracks active plume sources and groups them into clusters. Client thread only.
  *
- * <p>Each tick: prune dead or inactive sources, sample the rest, regroup them (every
+ * <p>Each tick: prune dead sources, sample the rest, hold sources that went inactive for {@code fadeTicks} ticks
+ * (their power falls linearly from the last active power, so a plume fades rather than vanishes), prune the ones
+ * whose hold ran out, regroup them (every
  * {@code rebuildTicks} ticks, or at once when membership changed), refresh every cluster's centroid, axis,
  * power, style, radius and reach from the current samples, then run the {@link ClusterHook} per cluster.
  *
@@ -41,6 +43,7 @@ public final class PlumeRegistry {
     private final IntSupplier rebuildTicks;
     private final DoubleSupplier widthScale;
     private final ToDoubleFunction<PlumeCluster> lengthOf;
+    private final IntSupplier fadeTicks;
     private final ClusterHook hook;
 
     private final IdentityHashMap<Object, Entry> byKey = new IdentityHashMap<>();
@@ -58,6 +61,14 @@ public final class PlumeRegistry {
     private double[] dir = new double[3 * INITIAL_CAPACITY];
     private double[] mergeRadius = new double[INITIAL_CAPACITY];
     private int[] clusterIds = new int[INITIAL_CAPACITY];
+    // Drawn-state inheritance scratch: the previous cluster's state per entry, and per new cluster the entry
+    // that leads it and the first entry that had a previous cluster.
+    private boolean[] hadCluster = new boolean[INITIAL_CAPACITY];
+    private float[] oldLength = new float[INITIAL_CAPACITY];
+    private float[] oldBrightness = new float[INITIAL_CAPACITY];
+    private long[] oldNanos = new long[INITIAL_CAPACITY];
+    private int[] leaderEntry = new int[INITIAL_CAPACITY];
+    private int[] anyEntry = new int[INITIAL_CAPACITY];
 
     // Refresh scratch, indexed by cluster.
     private double[] powerSum = new double[INITIAL_CAPACITY];
@@ -65,12 +76,14 @@ public final class PlumeRegistry {
     private int[] styleCounts = new int[INITIAL_CAPACITY * STYLES.length];
 
     public PlumeRegistry(DoubleSupplier clusterRadius, DoubleSupplier maxAngleDeg, IntSupplier rebuildTicks,
-                         DoubleSupplier widthScale, ToDoubleFunction<PlumeCluster> lengthOf, ClusterHook hook) {
+                         DoubleSupplier widthScale, ToDoubleFunction<PlumeCluster> lengthOf, IntSupplier fadeTicks,
+                         ClusterHook hook) {
         this.clusterRadius = clusterRadius;
         this.maxAngleDeg = maxAngleDeg;
         this.rebuildTicks = rebuildTicks;
         this.widthScale = widthScale;
         this.lengthOf = lengthOf;
+        this.fadeTicks = fadeTicks;
         this.hook = hook;
     }
 
@@ -101,10 +114,7 @@ public final class PlumeRegistry {
     }
 
     public void tick(long gameTime) {
-        prune();
-        for (int i = 0; i < size; i++) {
-            entries[i].sample();
-        }
+        sampleAndPrune();
         int interval = Math.max(1, rebuildTicks.getAsInt());
         if (dirty || (gameTime % interval == 0 && gameTime != lastRebuildTime)) {
             rebuild();
@@ -140,6 +150,7 @@ public final class PlumeRegistry {
         for (int c = 0; c < clusterCount; c++) {
             clusters[c].reset();
             clusters[c].resetCollision();
+            clusters[c].resetDrawn();
         }
         clusterCount = 0;
         dirty = false;
@@ -150,11 +161,20 @@ public final class PlumeRegistry {
         return size;
     }
 
-    private void prune() {
+    /**
+     * Drops dead sources, samples the rest and advances each one's fade. A source that is inactive, never was
+     * active, or has style NONE is dropped at once; an inactive one that was active is held for
+     * {@code fadeTicks} ticks. Iterates downwards because a removal swaps in the last entry, already processed.
+     */
+    private void sampleAndPrune() {
+        int hold = fadeTicks.getAsInt();
         for (int i = size - 1; i >= 0; i--) {
             Entry entry = entries[i];
-            if (entry.source.alive() && entry.source.active()) {
-                continue;
+            if (entry.source.alive()) {
+                entry.sample();
+                if (entry.advanceFade(hold)) {
+                    continue;
+                }
             }
             byKey.remove(entry.key);
             bySource.remove(entry.source);
@@ -180,16 +200,58 @@ public final class PlumeRegistry {
             mergeRadius[i] = radiusPerWidth * Math.max(1, s.width());
         }
         int total = ClusterBuilder.build(n, pos, dir, mergeRadius, maxAngleDeg.getAsDouble(), clusterIds);
+        // The pooled clusters still hold the old grouping here: record each entry's previous drawn state
+        // before the pool is reassigned.
         for (int i = 0; i < n; i++) {
-            entries[i].clusterIndex = clusterIds[i];
+            Entry entry = entries[i];
+            int old = entry.clusterIndex;
+            boolean had = old >= 0 && old < clusterCount;
+            hadCluster[i] = had;
+            if (had) {
+                oldLength[i] = clusters[old].drawnLength;
+                oldBrightness[i] = clusters[old].drawnBrightness;
+                oldNanos[i] = clusters[old].lastFrameNanos;
+            }
+            entry.clusterIndex = clusterIds[i];
         }
 
         ensureClusterCapacity(total);
         for (int c = total; c < clusterCount; c++) {
             clusters[c].reset();
             clusters[c].resetCollision();
+            clusters[c].resetDrawn();
         }
+        inheritDrawnState(n, total);
         clusterCount = total;
+    }
+
+    /**
+     * Gives each new cluster the drawn length and brightness of the previous cluster that held its leader; when
+     * the leader was not clustered before, of the previous cluster of its first member that was. A cluster of
+     * entirely new sources starts at zero and grows in.
+     */
+    private void inheritDrawnState(int n, int total) {
+        Arrays.fill(leaderEntry, 0, total, -1);
+        Arrays.fill(anyEntry, 0, total, -1);
+        for (int i = 0; i < n; i++) {
+            int c = clusterIds[i];
+            if (leaderEntry[c] < 0 || entries[i].source.sortKey() < entries[leaderEntry[c]].source.sortKey()) {
+                leaderEntry[c] = i;
+            }
+            if (anyEntry[c] < 0 && hadCluster[i]) {
+                anyEntry[c] = i;
+            }
+        }
+        for (int c = 0; c < total; c++) {
+            int from = hadCluster[leaderEntry[c]] ? leaderEntry[c] : anyEntry[c];
+            if (from >= 0) {
+                clusters[c].drawnLength = oldLength[from];
+                clusters[c].drawnBrightness = oldBrightness[from];
+                clusters[c].lastFrameNanos = oldNanos[from];
+            } else {
+                clusters[c].resetDrawn();
+            }
+        }
     }
 
     /** Recomputes every cluster's aggregates from the current samples, keeping membership. */
@@ -225,7 +287,8 @@ public final class PlumeRegistry {
             c.prevAx += entry.prevDx;
             c.prevAy += entry.prevDy;
             c.prevAz += entry.prevDz;
-            powerSum[ci] += s.power();
+            c.fade += entry.fade;
+            powerSum[ci] += entry.power;
             styleCounts[ci * styleCount + s.style().ordinal()]++;
             if (c.leader == null || s.sortKey() < c.leader.sortKey()) {
                 c.leader = s;
@@ -261,6 +324,7 @@ public final class PlumeRegistry {
                 c.prevAy = c.ay;
                 c.prevAz = c.az;
             }
+            c.fade /= count;
             c.power = (float) (powerSum[ci] / count);
             c.style = mostCommonStyle(ci, c.leader.style());
         }
@@ -325,6 +389,12 @@ public final class PlumeRegistry {
         dir = new double[3 * capacity];
         mergeRadius = new double[capacity];
         clusterIds = new int[capacity];
+        hadCluster = new boolean[capacity];
+        oldLength = new float[capacity];
+        oldBrightness = new float[capacity];
+        oldNanos = new long[capacity];
+        leaderEntry = new int[capacity];
+        anyEntry = new int[capacity];
     }
 
     private void ensureClusterCapacity(int count) {
@@ -364,6 +434,15 @@ public final class PlumeRegistry {
         private double lastDx;
         private double lastDy;
         private double lastDz;
+        /** Power the cluster uses: the source's while active, the held power scaled by {@link #fade} while fading. */
+        float power;
+        /** 1 while active, then {@code remaining / fadeTicks} down to 0 over the fade. */
+        float fade = 1f;
+        /** The last active power, kept for the fade. */
+        private float heldPower;
+        private boolean everActive;
+        private boolean fading;
+        private int remaining;
         /** False until the first sample; that sample has no history, so it also serves as the previous one. */
         private boolean sampled;
 
@@ -386,6 +465,42 @@ public final class PlumeRegistry {
             prevDy = lastDy;
             prevDz = lastDz;
             keepLast();
+        }
+
+        /**
+         * Updates {@link #power} and {@link #fade} after a sample.
+         *
+         * @return false when the entry should be dropped: style NONE, inactive without ever having been active,
+         *         no hold ({@code fadeTicks <= 0}), or the hold ran out
+         */
+        boolean advanceFade(int fadeTicks) {
+            if (source.style() == PlumeStyle.NONE) {
+                return false;
+            }
+            if (source.active()) {
+                float p = source.power();
+                heldPower = p > 0f ? Math.min(p, 1f) : 0f;
+                everActive = true;
+                fading = false;
+                fade = 1f;
+                power = heldPower;
+                return true;
+            }
+            if (!everActive || fadeTicks <= 0) {
+                return false;
+            }
+            if (fading) {
+                remaining--;
+            } else {
+                fading = true;
+                remaining = fadeTicks;
+            }
+            if (remaining <= 0) {
+                return false;
+            }
+            fade = Math.min(1f, remaining / (float) fadeTicks);
+            power = heldPower * fade;
+            return true;
         }
 
         private void keepLast() {

@@ -73,4 +73,16 @@ class PlumeMathTest {
         for (int i = 1; i < (int) o[4][0]; i++) { assertEquals(Math.pow(0.92, i), o[3][i], 1e-9); assertTrue(o[3][i] < o[3][i - 1]); }
     }
     @Test void coneAngle() { assertEquals(45, PlumeMath.coneHalfAngleDeg(10, 10), 1e-9); }
+
+    @Test void easeConverges() {
+        assertEquals(10 * (1 - Math.exp(-1)), PlumeMath.ease(0, 10, 0.08, 0.08), 1e-9);
+        assertEquals(10, PlumeMath.ease(0, 10, 1, 0.08), 0);
+        assertEquals(3, PlumeMath.ease(3, 10, 0, 0.08), 0);
+    }
+
+    @Test void easeEdgeCases() {
+        assertEquals(10, PlumeMath.ease(3, 10, 0.01, 0), 0);
+        assertEquals(3, PlumeMath.ease(3, 10, -1, 0.08), 0);
+        assertEquals(10, PlumeMath.ease(3, 10, 0.8, 0.08), 0);
+    }
 }

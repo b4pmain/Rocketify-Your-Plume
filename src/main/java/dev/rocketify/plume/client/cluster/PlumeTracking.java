@@ -19,6 +19,8 @@ public final class PlumeTracking {
     /**
      * Called from every client thruster tick. Only active thrusters in the client world (not Ponder scenes) with
      * the override on are tracked.
+     * A thruster that goes inactive is not removed here: the registry holds it for the fade, and it is never
+     * re-added while tracked, so {@code add} runs only for a thruster that is active and not yet tracked.
      */
     public static void track(AbstractThrusterBlockEntity be) {
         if (be.getLevel() != Minecraft.getInstance().level || !shouldTrack(SyncedServerValues.overrideActive(),

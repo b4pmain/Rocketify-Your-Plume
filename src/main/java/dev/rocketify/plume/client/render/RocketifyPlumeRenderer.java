@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
-import dev.rocketify.plume.client.PlumeActivity;
 import dev.rocketify.plume.client.cluster.PlumeCluster;
 import dev.rocketify.plume.client.cluster.PlumeRegistries;
 import dev.rocketify.plume.client.cluster.PlumeSource;
@@ -56,6 +55,10 @@ public final class RocketifyPlumeRenderer {
     private static final long TIME_WRAP_TICKS = 20L * 60 * 60;
     /** Fraction of the remaining gap to the target cut closed per frame. */
     private static final float CUT_EASE = 0.35f;
+    /** Time constant, in seconds, of the per-frame ease of the drawn length and brightness. */
+    private static final double DRAW_EASE_TAU = 0.08;
+    /** Longest frame gap eased in one step; a longer pause (menu, world load) snaps instead of replaying. */
+    private static final double MAX_FRAME_SECONDS = 1.0;
     /** A cut closer than this to the full length draws no splash. */
     private static final float HIT_MARGIN = 0.05f;
 
@@ -76,10 +79,11 @@ public final class RocketifyPlumeRenderer {
     public static void render(AbstractThrusterBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer) {
         Level level = be.getLevel();
-        if (level == null || IrisCompat.isShadowPass() || !PlumeActivity.isActive(be)) {
+        if (level == null || IrisCompat.isShadowPass()) {
             return;
         }
         // Only a cluster's leader draws; a thruster tracked this tick gets its cluster on the next client tick.
+        // Tracked, not PlumeActivity-active: a shut-down thruster stays tracked while its plume fades out.
         PlumeSource source = PlumeTracking.sourceFor(be);
         if (source == null) {
             return;
@@ -100,7 +104,8 @@ public final class RocketifyPlumeRenderer {
         toLeaderFrame(be, partialTicks);
 
         StyleParams style = StyleTable.of(cluster.style);
-        double length = lengthOf(cluster);
+        float brightness = ClientConfig.BRIGHTNESS.get().floatValue();
+        double length = easeDrawn(cluster, lengthOf(cluster), brightness * cluster.fade);
         if (!(length > 0)) {
             return;
         }
@@ -111,7 +116,7 @@ public final class RocketifyPlumeRenderer {
         shape.baseRadius = (float) (cluster.baseRadius * style.widthMul());
         applyCollision(cluster, shape);
         shape.seed = pos.hashCode();
-        shape.brightness = ClientConfig.BRIGHTNESS.get().floatValue();
+        shape.brightness = cluster.drawnBrightness;
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
 
         Lod lod = Lod.forDistance(Math.sqrt(distanceSqr), ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get());
@@ -135,6 +140,23 @@ public final class RocketifyPlumeRenderer {
             SINK.end();
             ms.popPose();
         }
+    }
+
+    /**
+     * Eases the cluster's drawn length and brightness toward their targets by the time since the cluster was last
+     * drawn (frame-rate independent, tau {@link #DRAW_EASE_TAU}), and returns the drawn length. The first frame of
+     * a cluster has no previous time and eases nothing, so a new cluster (drawn length 0) grows in over the
+     * following frames. A non-finite target counts as 0.
+     */
+    private static double easeDrawn(PlumeCluster cluster, double targetLength, float targetBrightness) {
+        long now = System.nanoTime();
+        double dt = cluster.lastFrameNanos == 0 ? 0 : Math.min((now - cluster.lastFrameNanos) / 1e9, MAX_FRAME_SECONDS);
+        cluster.lastFrameNanos = now;
+        double length = targetLength > 0 && targetLength < Double.POSITIVE_INFINITY ? targetLength : 0;
+        double brightness = targetBrightness > 0 && targetBrightness < Float.POSITIVE_INFINITY ? targetBrightness : 0;
+        cluster.drawnLength = (float) PlumeMath.ease(cluster.drawnLength, length, dt, DRAW_EASE_TAU);
+        cluster.drawnBrightness = (float) PlumeMath.ease(cluster.drawnBrightness, brightness, dt, DRAW_EASE_TAU);
+        return cluster.drawnLength;
     }
 
     /**
@@ -270,7 +292,8 @@ public final class RocketifyPlumeRenderer {
         } else {
             cluster.cutRendered += (target - cluster.cutRendered) * CUT_EASE;
         }
-        float cut = cluster.cutRendered;
+        // The drawn length can be shorter than the collision target while the plume grows in or fades.
+        float cut = Math.min(cluster.cutRendered, length);
         shape.cut = cut;
         shape.hit = cluster.hit && cut < length - HIT_MARGIN;
         if (!shape.hit) {

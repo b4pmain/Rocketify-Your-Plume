@@ -44,8 +44,8 @@ class PlumeRegistryTest {
      */
     private static final class FakeSource implements PlumeSource {
         final FakeFrame frame;
-        final long key;
-        final PlumeStyle style;
+        long key;
+        PlumeStyle style;
         double wx;
         double wy;
         double wz;
@@ -54,6 +54,7 @@ class PlumeRegistryTest {
         double wdz;
         boolean alive = true;
         boolean active = true;
+        float power = 1f;
 
         FakeSource(FakeFrame frame, long key, double wx, double wz, PlumeStyle style) {
             this.frame = frame;
@@ -93,13 +94,19 @@ class PlumeRegistryTest {
         @Override public double wdy() { return wdy; }
         @Override public double wdz() { return wdz; }
         @Override public int width() { return 1; }
-        @Override public float power() { return 1f; }
+        @Override public float power() { return power; }
         @Override public PlumeStyle style() { return style; }
     }
 
+    private static final int FADE_TICKS = 10;
+
     private static PlumeRegistry registry() {
+        return registry(FADE_TICKS);
+    }
+
+    private static PlumeRegistry registry(int fadeTicks) {
         return new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE, c -> LENGTH,
-                (c, t) -> { });
+                () -> fadeTicks, (c, t) -> { });
     }
 
     /**
@@ -215,7 +222,7 @@ class PlumeRegistryTest {
     void hookRunsForEveryClusterEachTick() {
         List<PlumeCluster> seen = new ArrayList<>();
         PlumeRegistry registry = new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE,
-                c -> LENGTH, (c, t) -> seen.add(c));
+                c -> LENGTH, () -> FADE_TICKS, (c, t) -> seen.add(c));
         registry.add(new FakeSource(1, 0, 0));
         registry.add(new FakeSource(2, 5, 0));
         registry.tick(1);
@@ -365,5 +372,190 @@ class PlumeRegistryTest {
         assertEquals(0.0, c.ax, 1e-9);
         assertEquals(ax, c.prevAx, 1e-9);
         assertEquals(ay, c.prevAy, 1e-9);
+    }
+
+    @Test
+    void fadeHoldsThenDrops() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.active = false;
+        // Tick 2 is the first tick the source is seen inactive: the fade starts at full power.
+        registry.tick(2);
+        assertEquals(1f, registry.clusterFor(s).power, 1e-6f);
+        s.power = 0f; // a real thruster reports nothing once off; the held power is used instead
+        for (int k = 1; k <= 9; k++) {
+            registry.tick(2 + k);
+            PlumeCluster c = registry.clusterFor(s);
+            assertNotNull(c, "cluster at fade tick " + k);
+            assertEquals((FADE_TICKS - k) / (float) FADE_TICKS, c.power, 1e-6f);
+            assertEquals(c.power, c.fade, 1e-6f);
+        }
+        registry.tick(12);
+        assertNull(registry.clusterFor(s));
+        assertEquals(0, registry.trackedCount());
+    }
+
+    @Test
+    void fadeResumesWithoutJump() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.active = false;
+        float previous = 1f;
+        for (int t = 2; t <= 5; t++) {
+            registry.tick(t);
+            previous = registry.clusterFor(s).power;
+        }
+        assertTrue(previous < 1f);
+        s.active = true;
+        registry.tick(6);
+        assertTrue(registry.clusterFor(s).power >= previous);
+        assertEquals(1f, registry.clusterFor(s).fade, 1e-6f);
+        // A later outage fades from the start again rather than from the stale remaining count.
+        s.active = false;
+        registry.tick(7);
+        assertEquals(1f, registry.clusterFor(s).power, 1e-6f);
+    }
+
+    @Test
+    void styleNoneDropsWithoutHold() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.style = PlumeStyle.NONE;
+        s.active = false;
+        registry.tick(2);
+        assertNull(registry.clusterFor(s));
+        assertEquals(0, registry.trackedCount());
+    }
+
+    @Test
+    void styleNoneDropsEvenWhileStillActive() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.style = PlumeStyle.NONE;
+        registry.tick(2);
+        assertEquals(0, registry.trackedCount());
+    }
+
+    @Test
+    void zeroFadeTicksPrunesImmediately() {
+        PlumeRegistry registry = registry(0);
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.active = false;
+        registry.tick(2);
+        assertNull(registry.clusterFor(s));
+        assertEquals(0, registry.trackedCount());
+    }
+
+    @Test
+    void deadFadingSourceIsPruned() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        s.active = false;
+        registry.tick(2);
+        s.alive = false;
+        registry.tick(3);
+        assertEquals(0, registry.trackedCount());
+    }
+
+    @Test
+    void nanPowerFadesAsZero() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        s.power = Float.NaN;
+        registry.add(s);
+        registry.tick(1);
+        assertEquals(0f, registry.clusterFor(s).power, 0f);
+        s.active = false;
+        registry.tick(2);
+        assertEquals(0f, registry.clusterFor(s).power, 0f);
+    }
+
+    @Test
+    void fadingLeaderKeepsActiveMemberAlive() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = twoByTwo(registry);
+        registry.tick(1);
+        FakeSource leader = s[3];
+        leader.active = false;
+        registry.tick(2);
+        registry.tick(3);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertEquals(4, c.count);
+        assertSame(leader, c.leader);
+        assertEquals((3 + 0.9f) / 4, c.power, 1e-6f);
+        assertEquals((3 + 0.9f) / 4, c.fade, 1e-6f);
+    }
+
+    @Test
+    void leaderChangeInheritsDrawnState() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = twoByTwo(registry);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertSame(s[3], c.leader);
+        c.drawnLength = 15f;
+        c.drawnBrightness = 0.7f;
+        c.lastFrameNanos = 123L;
+
+        // Make s[0] the lowest key; the next rebuild tick regroups with a different leader.
+        s[0].key = 0;
+        registry.tick(REBUILD_TICKS);
+        PlumeCluster after = registry.clusterFor(s[0]);
+        assertSame(s[0], after.leader);
+        assertEquals(15f, after.drawnLength, 0f);
+        assertEquals(0.7f, after.drawnBrightness, 0f);
+        assertEquals(123L, after.lastFrameNanos);
+    }
+
+    @Test
+    void drawnStateSurvivesTicksWithSameLeader() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        registry.add(s);
+        registry.tick(1);
+        registry.clusterFor(s).drawnLength = 6f;
+        registry.tick(2);
+        registry.tick(REBUILD_TICKS);
+        assertEquals(6f, registry.clusterFor(s).drawnLength, 0f);
+    }
+
+    @Test
+    void splitInheritsFromLeadersPreviousCluster() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = acrossFrames(registry, 9);
+        registry.tick(1);
+        registry.clusterFor(s[0]).drawnLength = 12f;
+        s[1].wx += 10;
+        registry.tick(REBUILD_TICKS);
+        assertEquals(12f, registry.clusterFor(s[0]).drawnLength, 0f);
+        // s[1] leads its own new cluster, but was a member of the old one, so it starts from that state.
+        assertEquals(12f, registry.clusterFor(s[1]).drawnLength, 0f);
+    }
+
+    @Test
+    void newClusterStartsAtZero() {
+        PlumeRegistry registry = registry();
+        FakeSource a = new FakeSource(1, 0, 0);
+        registry.add(a);
+        registry.tick(1);
+        registry.clusterFor(a).drawnLength = 9f;
+        FakeSource b = new FakeSource(2, 50, 0);
+        registry.add(b);
+        registry.tick(2);
+        assertEquals(9f, registry.clusterFor(a).drawnLength, 0f);
+        assertEquals(0f, registry.clusterFor(b).drawnLength, 0f);
+        assertEquals(0f, registry.clusterFor(b).drawnBrightness, 0f);
     }
 }

@@ -23,6 +23,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.DoubleValue SPLASH_SPREAD;
     public static final ModConfigSpec.IntValue SPLASH_MAX_RADIUS;
     public static final ModConfigSpec.BooleanValue DEPTH_PASS;
+    public static final ModConfigSpec.IntValue FADE_TICKS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -77,6 +78,10 @@ public final class ClientConfig {
                 .comment("Under an Iris shaderpack, also write each plume's outer hull to the depth buffer late in the frame,",
                         "so deferred packs do not paint the sky over plumes. No effect without a shaderpack.")
                 .define("depthPass", true);
+        FADE_TICKS = b
+                .comment("Ticks a plume keeps fading out after its thruster shuts down, instead of vanishing at once.",
+                        "0 removes the plume immediately.")
+                .defineInRange("fadeTicks", 10, 0, 40);
         SPEC = b.build();
     }
 

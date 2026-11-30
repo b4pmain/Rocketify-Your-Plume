@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Widens the render bounding box of active thrusters so long plumes are not culled with the thruster block.
+ * Widens the render bounding box of active (or still fading, hence tracked) thrusters so long plumes are not culled with the thruster block.
  * A cluster leader is widened by its cluster's {@link PlumeCluster#reach} (which covers a centroid that sits on
  * other ships) plus the splash; any other active thruster by the largest plume length the server allows.
  * A {@code @ModifyReturnValue} rather than a cancellable inject, so the per-frame query allocates nothing for
@@ -30,7 +30,7 @@ public abstract class SafeBlockEntityRendererMixin {
             at = @At("RETURN"))
     private AABB rocketify$widenThrusterBox(AABB original, BlockEntity be) {
         if (!(be instanceof AbstractThrusterBlockEntity thruster) || !SyncedServerValues.overrideActive()
-                || !PlumeActivity.isActive(thruster)) {
+                || !(PlumeActivity.isActive(thruster) || PlumeTracking.sourceFor(thruster) != null)) {
             return original;
         }
         double reach = rocketify$leaderReach(thruster);

@@ -69,6 +69,21 @@ public final class PlumeMath {
         return Math.min(lengthFor(power, Math.min(minLen, maxLen), maxLen) * lengthMul, HARD_MAX_LENGTH);
     }
 
+    /**
+     * Exponential ease of {@code current} toward {@code target} over {@code dtSeconds} with time constant
+     * {@code tau}: {@code current + (target - current) * (1 - exp(-dt / tau))}. Frame-rate independent. Returns
+     * {@code target} when {@code dt >= 10 tau} or {@code tau <= 0}, and {@code current} when {@code dt <= 0}.
+     */
+    public static double ease(double current, double target, double dtSeconds, double tau) {
+        if (!(dtSeconds > 0)) {
+            return current;
+        }
+        if (!(tau > 0) || dtSeconds >= 10 * tau) {
+            return target;
+        }
+        return current + (target - current) * (1 - Math.exp(-dtSeconds / tau));
+    }
+
     /** Peak of {@link #diamondProfile}: the diamond-waist plume is this many times its start radius at t=1/3. */
     public static final double DIAMOND_PEAK = 1.4;
 

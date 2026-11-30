@@ -48,4 +48,11 @@ class ConfigRangeTest {
         assertEquals(200.0, max(ServerConfig.CLUSTER_MAX_LENGTH));
         assertEquals(100.0, ServerConfig.CLUSTER_MAX_LENGTH.getDefault());
     }
+
+    @Test
+    void fadeTicksRange() {
+        assertEquals(0, min(ClientConfig.FADE_TICKS));
+        assertEquals(40, max(ClientConfig.FADE_TICKS));
+        assertEquals(10, ClientConfig.FADE_TICKS.getDefault());
+    }
 }
