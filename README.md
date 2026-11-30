@@ -49,7 +49,7 @@ Server config: `rocketify_plume-server.toml`. Clients get these values at login,
 | `multiblockMaxLength` | 40.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one multiblock engine (2x2 or 3x3) on its own. |
 | `clusterMaxLength` | 100.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's own maximum is ignored. |
 
-No plume is ever longer than 200 blocks, whatever the config, style or cluster size. `maxPlumeLength` and `clusterLengthGain` were removed in 0.2.0; NeoForge drops old keys from existing config files, so set the new keys instead.
+No plume is ever longer than 200 blocks, whatever the config, style or cluster size. `maxPlumeLength` and `clusterLengthGain` were removed in 0.2.0; NeoForge drops old keys from existing config files when they are loaded, so set the new keys instead.
 
 Client config: `rocketify_plume-client.toml`.
 
@@ -90,9 +90,9 @@ NewtonThree has a config option `scaleConeWithPlume` (default `false`). When it 
 
 - The cone includes the style size and a lone multiblock thruster's size, but ignores clustering and collision.
 - The scaled length can exceed NewtonThree's own 64-block `plumeLength` cap.
-- This needs a NewtonThree build that has the `scaleConeWithPlume` option. That build is not released yet.
+- This needs NewtonThree 0.2.0 (not released yet), which adds `scaleConeWithPlume`.
 
-NewtonThree 0.2.0 also has a `debugCone` option (COMMON config, default `false`) that draws each active thruster's push cone, so you can compare it with the plume. It is exact in singleplayer and LAN. On a dedicated server it uses the client's local config values.
+NewtonThree 0.2.0 (unreleased) also has a `debugCone` option (COMMON config, default `false`) that draws each active thruster's push cone, so you can compare it with the plume. It is exact in singleplayer and LAN. On a dedicated server it uses the client's local config values.
 
 ## Requirements
 

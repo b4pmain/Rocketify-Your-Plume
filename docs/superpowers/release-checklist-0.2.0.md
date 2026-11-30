@@ -44,7 +44,7 @@ Carried over from 0.1.0:
 - [ ] `./gradlew runServer` dedicated-server smoke test (accept the EULA in `run/eula.txt` yourself): the server starts with no mixin or class-loading errors from rocketify_plume.
 - [ ] If the pack updates CPS to 1.1.6 or newer: the mixin targets still apply (`AbstractThrusterBlockEntity` write/read/tick/emitResolvedParticles, `ThrusterPlumeRenderer.render`, `LiquidVectorThrusterRenderer`) and the plumes still replace the stock ones.
 - [ ] Splash placement on oblique ground looks right (vanilla and Solas).
-- [ ] A plume hitting the ground and a wall (splash), 2x2 and large clusters, a multiblock thruster, and startup/shutdown fade, as in the 0.1.0 table, still look right.
+- [ ] A plume hitting the ground and a wall (splash), 2x2 and large clusters, a multiblock thruster, and startup/shutdown fade, as in [the 0.1.0 table](release-checklist-0.1.0.md), still look right.
 - [ ] Which `renderMode` looks best under Solas?
 - [ ] Frame rate with about 30 engines.
 
