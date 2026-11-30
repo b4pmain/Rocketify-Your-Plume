@@ -9,7 +9,6 @@ import dev.rocketify.plume.config.ClientConfig;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
-import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,7 +64,7 @@ public final class PlumeCollision {
     /** A ray in plot space (origin, direction), then a hit back in world space (point, unit normal). */
     private static final double[] LOCAL_RAY = new double[6];
     private static final double[] WORLD_HIT = new double[6];
-    /** Sublevels carrying a member of the cluster being gathered for; null-filled after use. */
+    /** Sublevels carrying a member of the cluster being gathered for; null-filled after each cast. */
     private static Object[] ownSubLevels = new Object[4];
     /** Per ray and target (the main level, then each candidate): hit distance (negative: none) and normal. */
     private static double[] distances = new double[RAYS];
@@ -103,8 +102,8 @@ public final class PlumeCollision {
             c.rayPending = !c.hasResult;
             return;
         }
-        int candidates = gatherCandidates(c, level, length);
         try {
+            int candidates = gatherCandidates(c, level, length);
             if (!RayBudget.INSTANCE.tryConsume(RAYS * (1 + candidates))) {
                 // Keep the previous result and retry next tick.
                 c.rayPending = true;
@@ -115,18 +114,20 @@ public final class PlumeCollision {
             cast(c, level, be.getBlockPos(), length);
         } finally {
             CANDIDATES.clear();
+            Arrays.fill(ownSubLevels, null);
         }
     }
 
     /**
      * Fills {@link #CANDIDATES} with the sublevels whose bounds meet the box the rays sweep, skipping removed ones
-     * and those carrying a member of the cluster, up to as many as one tick's budget can pay for.
+     * and those carrying a member of the cluster, up to as many as one tick's budget can pay for. None when
+     * Sable's clip flag is unavailable: a plot-space clip would then be projected back out by Sable.
      *
      * @return the candidate count
      */
     private static int gatherCandidates(PlumeCluster c, Level level, double length) {
         int cap = SublevelRays.maxCandidates(ClientConfig.MAX_RAYS_PER_TICK.get(), RAYS);
-        if (cap == 0) {
+        if (cap == 0 || !SableClipFlags.available()) {
             return 0;
         }
         // The radius covers the rim rays and the splash around the hit.
@@ -142,7 +143,6 @@ public final class PlumeCollision {
                 }
             }
         }
-        Arrays.fill(ownSubLevels, 0, own, null);
         return CANDIDATES.size();
     }
 
@@ -210,7 +210,8 @@ public final class PlumeCollision {
             BlockHitResult result = clip(level, start,
                     new Vec3(ox + dx * length, oy + dy * length, oz + dz * length));
             distances[slot] = -1;
-            if (counts(result, i)) {
+            // Without Sable's clip flag the world clip can return another sublevel's hit in plot coordinates.
+            if (counts(result, i) && !Sable.HELPER.isInPlotGrid(level, result.getBlockPos())) {
                 Direction face = result.getDirection();
                 setHit(slot, result.getLocation().distanceTo(start), face.getStepX(), face.getStepY(),
                         face.getStepZ());
@@ -271,14 +272,15 @@ public final class PlumeCollision {
     }
 
     /**
-     * A block clip of the main level alone. Sable's clip override also casts through every sublevel and returns
-     * their hits in plot coordinates; this class casts sublevels itself, so it asks for the plain clip.
+     * A plain block clip of the level at the given coordinates. Sable's clip override also casts through every
+     * sublevel and returns their hits in plot coordinates; this class casts sublevels itself, so it asks for the
+     * plain clip when {@link SableClipFlags} can.
      */
     private static BlockHitResult clip(Level level, Vec3 from, Vec3 to) {
         ClipContext context = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty());
-        if (context instanceof ClipContextExtension extension) {
-            extension.sable$setDoNotProject(true);
+        if (SableClipFlags.available()) {
+            SableClipFlags.setDoNotProject(context);
         }
         return level.clip(context);
     }
