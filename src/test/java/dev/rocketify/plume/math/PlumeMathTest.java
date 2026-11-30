@@ -26,13 +26,51 @@ class PlumeMathTest {
     @Test void wideningEnds()         { assertEquals(1, PlumeMath.wideningProfile(0, 2), 1e-9); assertEquals(2, PlumeMath.wideningProfile(1, 2), 1e-9); }
     @Test void splashClamped()        { assertEquals(12, PlumeMath.splashRadius(0.8, 100, 0.35, 12), 1e-9); assertEquals(0.8 + 3.5, PlumeMath.splashRadius(0.8, 10, 0.35, 12), 1e-9); }
     @Test void splashZeroMaxMeansNoSplash() { assertEquals(0, PlumeMath.splashRadius(0.8, 10, 0.35, 0), 1e-9); assertEquals(0, PlumeMath.splashRadius(0.8, 10, 0.35, -1), 1e-9); }
-    @Test void diamondsMonotonicAndCapped() {
-        double[] t = new double[16], s = new double[16];
-        int n = PlumeMath.diamonds(20, 0.4, 8, t, s);
-        assertTrue(n >= 3 && n <= 8);
-        assertEquals(0.12, t[0], 1e-9); assertEquals(1, s[0], 1e-9);
-        for (int i = 1; i < n; i++) { assertTrue(t[i] > t[i-1]); assertTrue(s[i] < s[i-1]); assertTrue(t[i] <= 0.92); }
-        assertEquals(2, PlumeMath.diamonds(200, 0.4, 2, t, s));
+    private static final double LEN = 20, BR = 0.4;
+    private static double[][] cells(double cut, int max) {
+        double[][] o = new double[5][32];
+        o[4][0] = PlumeMath.diamondCells(LEN, BR, cut, max, o[0], o[1], o[2], o[3]);
+        return o;
+    }
+    private static double localDiameter(double s) { return 2 * BR * PlumeMath.diamondProfile(s / LEN); }
+    @Test void firstDiamondSetBack() {
+        double[][] o = cells(LEN, 8);
+        double cell0 = 2 * localDiameter(0);
+        double start = (o[0][0] - o[1][0]) * LEN;
+        assertTrue(start > 0);
+        assertEquals(cell0 / 2, start, 1e-9);
+    }
+    @Test void diamondWidthThreeQuarters() {
+        double[][] o = cells(LEN, 8);
+        for (int i = 0; i < (int) o[4][0]; i++) {
+            assertEquals(0.75 * BR * PlumeMath.diamondProfile(o[0][i]), o[2][i], 1e-9);
+        }
+    }
+    @Test void cellsGrowEightPercent() {
+        double[][] o = cells(LEN, 8);
+        int n = (int) o[4][0];
+        assertTrue(n >= 3);
+        for (int i = 0; i + 1 < n; i++) {
+            double li = 4 * o[1][i] * LEN, lj = 4 * o[1][i + 1] * LEN;
+            double si = o[0][i] * LEN - 0.75 * li, sj = o[0][i + 1] * LEN - 0.75 * lj;
+            assertEquals(li, sj - si, 1e-9, "cells are contiguous");
+            assertEquals(1.08 * localDiameter(sj) / localDiameter(si), lj / li, 1e-9);
+        }
+    }
+    @Test void noDiamondPastCut() {
+        double[][] o = cells(10, 32);
+        int n = (int) o[4][0];
+        assertTrue(n > 0);
+        for (int i = 0; i < n; i++) { assertTrue(o[0][i] + o[1][i] <= 10 / LEN + 1e-12); }
+    }
+    @Test void respectsMaxDiamonds() {
+        assertEquals(2, cells(200, 2)[4][0]);
+        assertEquals(0, cells(200, 0)[4][0]);
+    }
+    @Test void alphaFalls() {
+        double[][] o = cells(LEN, 8);
+        assertEquals(1, o[3][0], 1e-9);
+        for (int i = 1; i < (int) o[4][0]; i++) { assertEquals(Math.pow(0.92, i), o[3][i], 1e-9); assertTrue(o[3][i] < o[3][i - 1]); }
     }
     @Test void coneAngle() { assertEquals(45, PlumeMath.coneHalfAngleDeg(10, 10), 1e-9); }
 }

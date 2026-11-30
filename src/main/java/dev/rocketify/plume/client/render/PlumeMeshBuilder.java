@@ -43,8 +43,8 @@ public final class PlumeMeshBuilder {
     private static final float LINES_U0 = 0.5f + U_INSET;
     private static final float DIAMOND_U = 0.25f;
     private static final float DIAMOND_V = 0.5f;
-    private static final double PINCH_DEPTH = 0.08;
-    private static final double PINCH_WIDTH = 0.35;
+    /** Outer radius is pinched this much at each diamond centre, and not at all at each dark-cell centre. */
+    private static final double PINCH_DEPTH = 0.12;
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
@@ -55,8 +55,6 @@ public final class PlumeMeshBuilder {
     private static final float JITTER_FINE = 0.6f;
     /** Tail alpha is multiplied by noise in [TAIL_ALPHA_MIN, 1], ramped in over the tail. */
     private static final float TAIL_ALPHA_MIN = 0.4f;
-    private static final double DIAMOND_HALF_LENGTH = 0.45;
-    private static final double DIAMOND_EQUATOR = 0.55;
     private static final float FRINGE_BLEND = 0.3f;
     /** Splash alpha at radii {0, r_cut, 0.6·S, S}, before the per-style scale. */
     private static final float[] SPLASH_ALPHA = {0.9f, 0.9f, 0.5f, 0f};
@@ -82,7 +80,9 @@ public final class PlumeMeshBuilder {
     }
 
     private final double[] diamondT = new double[MAX_DIAMONDS];
-    private final double[] diamondScale = new double[MAX_DIAMONDS];
+    private final double[] diamondHalfT = new double[MAX_DIAMONDS];
+    private final double[] diamondRadius = new double[MAX_DIAMONDS];
+    private final double[] diamondAlpha = new double[MAX_DIAMONDS];
     private final float[] ringY = new float[MAX_RINGS];
     private final float[] ringT = new float[MAX_RINGS];
     private final float[] ringRadius = new float[MAX_RINGS];
@@ -132,7 +132,8 @@ public final class PlumeMeshBuilder {
         sink = out;
         cut = cutLength;
         diamondCount = style.diamonds()
-                ? PlumeMath.diamonds(s.length, s.baseRadius, clamp(s.maxDiamonds, 0, MAX_DIAMONDS), diamondT, diamondScale)
+                ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
+                        diamondT, diamondHalfT, diamondRadius, diamondAlpha)
                 : 0;
         pinchCount = style.profile() == ProfileKind.DIAMOND_WAIST ? diamondCount : 0;
         flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
@@ -240,14 +241,10 @@ public final class PlumeMeshBuilder {
         int equatorArgb = lerpArgb(style.diamondArgb(), style.fringeArgb(), FRINGE_BLEND);
         for (int i = 0; i < diamondCount; i++) {
             double centre = diamondT[i] * shape.length;
-            double localRadius = bodyRadius(centre) * diamondScale[i];
-            double halfLength = DIAMOND_HALF_LENGTH * localRadius;
-            if (centre + halfLength > cut) {
-                continue;
-            }
-            float re = (float) (DIAMOND_EQUATOR * localRadius);
+            double halfLength = diamondHalfT[i] * shape.length;
+            float re = (float) diamondRadius[i];
             float flicker = unitHash(shape.seed, i, flickerFrame, -1);
-            float alpha = (float) diamondScale[i] * shape.brightness * (0.85f + 0.15f * flicker);
+            float alpha = (float) diamondAlpha[i] * shape.brightness * (0.85f + 0.15f * flicker);
             int tip = withAlpha(style.diamondArgb(), alpha);
             int equator = withAlpha(equatorArgb, alpha);
             float yc = (float) -centre;
@@ -349,27 +346,32 @@ public final class PlumeMeshBuilder {
         return r;
     }
 
-    /** 1 at each diamond centre, falling linearly to 0 within ±0.35 of that diamond's spacing. */
+    /**
+     * 1 at each diamond centre, 0 at each dark-cell centre (a quarter cell after the cell start), cosine-smooth
+     * between; 0 before the first dark centre, and relaxing to 0 again over half a cell after the last diamond.
+     */
     private double pinch(double t) {
-        double p = 0;
+        double prev = 0; // previous diamond centre
         for (int i = 0; i < pinchCount; i++) {
-            double f = 1 - Math.abs(t - diamondT[i]) / (PINCH_WIDTH * spacing(i));
-            if (f > p) {
-                p = f;
+            double cell = 4 * diamondHalfT[i];
+            double dark = diamondT[i] - cell / 2;
+            if (t < dark) {
+                return i == 0 ? 0 : blend(prev, 1, dark, 0, t);
             }
+            if (t < diamondT[i]) {
+                return blend(dark, 0, diamondT[i], 1, t);
+            }
+            prev = diamondT[i];
         }
-        return p;
+        if (pinchCount == 0 || t >= prev + 2 * diamondHalfT[pinchCount - 1]) {
+            return 0;
+        }
+        return blend(prev, 1, prev + 2 * diamondHalfT[pinchCount - 1], 0, t);
     }
 
-    private double spacing(int i) {
-        if (i + 1 < pinchCount) {
-            return diamondT[i + 1] - diamondT[i];
-        }
-        if (i > 0) {
-            return diamondT[i] - diamondT[i - 1];
-        }
-        // A lone diamond: the step PlumeMath.diamonds would take next (0.9 x local diameter).
-        return 0.9 * 2 * shape.baseRadius * PlumeMath.diamondProfile(diamondT[0]) / shape.length;
+    private static double blend(double t0, double v0, double t1, double v1, double t) {
+        double x = (t - t0) / (t1 - t0);
+        return v0 + (v1 - v0) * (0.5 - 0.5 * Math.cos(Math.PI * x));
     }
 
     private static float frac(double x) {

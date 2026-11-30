@@ -98,17 +98,31 @@ public final class PlumeMath {
     }
 
     /**
-     * Places diamonds along a plume. Writes centre positions (t) and scales into the output
-     * arrays and returns how many were placed.
+     * Lays out shock cells from the nozzle: each is a dark part then a bright diamond. Cell {@code i} starts at
+     * {@code s} (0 for the first) and is {@code 2 * D(s) * 1.08^i} long, where D is the unpinched local diameter.
+     * The dark part fills the first half and the diamond the second, so the diamond centre is at 3/4 of the cell
+     * with a half-length of 1/4 of it. The diamond's widest radius is 3/4 of the local radius at its centre, and
+     * its alpha is {@code 0.92^i}. A cell is placed only if it ends within {@code min(cut, length)}.
+     * Writes centre and half-length as fractions of {@code length}, plus radius and alpha, and returns the count.
      */
-    public static int diamonds(double length, double baseRadius, int maxDiamonds, double[] outT, double[] outScale) {
-        int limit = Math.min(maxDiamonds, Math.min(outT.length, outScale.length));
+    public static int diamondCells(double length, double baseRadius, double cut, int maxDiamonds,
+                                   double[] outCenterT, double[] outHalfLengthT, double[] outRadius, double[] outAlpha) {
+        int limit = Math.min(maxDiamonds, Math.min(Math.min(outCenterT.length, outHalfLengthT.length),
+                Math.min(outRadius.length, outAlpha.length)));
+        double end = Math.min(cut, length);
+        double s = 0;
         int count = 0;
-        double t = 0.12;
-        while (t <= 0.92 && count < limit) {
-            outT[count] = t;
-            outScale[count] = Math.pow(0.88, count);
-            t += 0.9 * (2 * baseRadius * diamondProfile(t)) * Math.pow(1.08, count) / length;
+        while (count < limit) {
+            double cell = 2 * 2 * baseRadius * diamondProfile(s / length) * Math.pow(1.08, count);
+            if (!(s + cell <= end)) {
+                break;
+            }
+            double centre = s + 0.75 * cell;
+            outCenterT[count] = centre / length;
+            outHalfLengthT[count] = cell / 4 / length;
+            outRadius[count] = 0.75 * baseRadius * diamondProfile(centre / length);
+            outAlpha[count] = Math.pow(0.92, count);
+            s += cell;
             count++;
         }
         return count;

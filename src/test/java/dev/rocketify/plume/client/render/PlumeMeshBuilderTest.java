@@ -137,8 +137,8 @@ class PlumeMeshBuilderTest {
                 nozzle = Math.max(nozzle, Math.abs(v.x()));
             }
         }
-        // 1.4x widening at t = 1/3, less at most the 8% diamond pinch.
-        assertTrue(peak >= 0.56 * 0.92 && peak <= 0.56 * 1.001, "peak radius " + peak);
+        // 1.4x widening at t = 1/3, less at most the 12% diamond pinch.
+        assertTrue(peak >= 0.56 * 0.88 && peak <= 0.56 * 1.001, "peak radius " + peak);
         assertEquals(0.4, nozzle, 0.02);
     }
 
@@ -197,8 +197,8 @@ class PlumeMeshBuilderTest {
         int tips = 0;
         int diamondRgb = StyleTable.of(PlumeStyle.PLASMA).diamondArgb() & 0xFFFFFF;
         for (V v : diamonds) {
-            // Equator radius is 0.55 x local radius, and the body peaks at 0.4 x 1.4 = 0.56.
-            assertTrue(v.radial() <= 0.55 * 0.56 + 1e-4, "diamond vertex outside the body: " + v.radial());
+            // Equator radius is 0.75 x local radius, and the body peaks at 0.4 x 1.4 = 0.56.
+            assertTrue(v.radial() <= 0.75 * 0.56 + 1e-4, "diamond vertex outside the body: " + v.radial());
             assertTrue(v.u() < 0.5f, "diamonds sample the left (old texture) half of the atlas");
             if (v.radial() < 1e-6) {
                 tips++;
@@ -206,6 +206,41 @@ class PlumeMeshBuilderTest {
             }
         }
         assertEquals(diamonds.size() / 2, tips, "each degenerate quad repeats its tip vertex");
+    }
+
+    @Test
+    void diamondVerticesWithinCut() {
+        PlumeShape s = shape(PlumeStyle.PLASMA, 20, 9);
+        List<V> all = record(s, Lod.NEAR, 0.6f).vertices;
+        List<V> diamonds = all.subList(3 * shellVertices(Lod.NEAR), all.size());
+        assertTrue(diamonds.size() >= 64, "some diamond fits before the cut");
+        for (V v : diamonds) {
+            assertTrue(-v.y() <= 9 + 1e-4, "diamond vertex past the cut: " + v.y());
+        }
+    }
+
+    @Test
+    void pinchMinAtDiamondCentre() {
+        PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
+        double[] c = new double[8], h = new double[8], r = new double[8], a = new double[8];
+        int n = PlumeMath.diamondCells(20, 0.4, 20, 8, c, h, r, a);
+        assertTrue(n >= 2);
+        List<V> body = shellSlice(record(s, Lod.NEAR, 0).vertices, Lod.NEAR, 0);
+        double atDiamond = radiusNear(body, c[1] * 20);
+        double atDark = radiusNear(body, (c[1] - 2 * h[1]) * 20);
+        assertTrue(atDiamond < atDark, "diamond " + atDiamond + " vs dark " + atDark);
+        // Rings are coarse (32 over the length), so the nearest ring only approximates the extremum.
+        assertTrue(atDiamond / (0.4 * PlumeMath.diamondProfile(c[1])) < 0.95);
+        assertTrue(atDark / (0.4 * PlumeMath.diamondProfile(c[1] - 2 * h[1])) > 0.95);
+    }
+
+    private static double radiusNear(List<V> body, double d) {
+        double best = 1e9, radius = 0;
+        for (V v : body) {
+            double gap = Math.abs(-v.y() - d);
+            if (gap < best) { best = gap; radius = v.radial(); }
+        }
+        return radius;
     }
 
     @Test
