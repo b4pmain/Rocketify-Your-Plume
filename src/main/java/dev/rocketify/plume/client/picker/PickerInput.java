@@ -15,15 +15,52 @@ public final class PickerInput {
     private PickerInput() {
     }
 
+    /** How long a just-picked style overrides the (not yet echoed) stack value. */
+    public static final long PENDING_MS = 1000;
+
+    /** The scroll delta that counts: the larger of |dx| and |dy|, keeping its sign (some platforms swap axes with Alt). */
+    public static double dominantDelta(double dx, double dy) {
+        return Math.abs(dx) > Math.abs(dy) ? dx : dy;
+    }
+
+    /** True when the scroll belongs to the picker (tool in the main hand, Alt held, a real delta) and must not reach the hotbar. */
+    public static boolean applies(boolean holdingTool, boolean altDown, double dx, double dy) {
+        return holdingTool && altDown && dominantDelta(dx, dy) != 0;
+    }
+
     /**
-     * Steps to move the selection, or 0 to leave the scroll alone. Scrolling down (negative delta) moves to the next
-     * style. Only consumed with the tool in the main hand and Alt held, so the hotbar scrolls normally otherwise.
+     * Whether a just-picked style still overrides the stack's: set, different from the stack's, and younger than
+     * {@link #PENDING_MS}. Once the stack's component equals it (or it is old), the stack is the truth again.
      */
-    public static int consume(boolean holdingTool, boolean altDown, double scrollDelta) {
-        if (!holdingTool || !altDown || scrollDelta == 0) {
-            return 0;
+    public static boolean pendingActive(PlumeStyle stored, PlumeStyle pending, long ageMs) {
+        return pending != null && pending != stored && ageMs >= 0 && ageMs < PENDING_MS;
+    }
+
+    /**
+     * Collects fractional scroll deltas (trackpads, smooth wheels) and releases whole steps, like vanilla's
+     * accumulated scroll. Pure state; one instance per picker. Scrolling down (negative delta) moves to the next style.
+     */
+    public static final class Scroll {
+        private double accumulated;
+
+        /** Steps to move the selection (0 while a notch is incomplete). Resets when the picker does not apply. */
+        public int consume(boolean holdingTool, boolean altDown, double dx, double dy) {
+            double delta = dominantDelta(dx, dy);
+            if (!holdingTool || !altDown || !(delta != 0) || Double.isNaN(delta)) {
+                accumulated = 0;
+                return 0;
+            }
+            if (accumulated != 0 && Math.signum(delta) != Math.signum(accumulated)) {
+                accumulated = 0;
+            }
+            accumulated += delta;
+            int whole = (int) accumulated;
+            if (whole == 0) {
+                return 0;
+            }
+            accumulated -= whole;
+            return -whole;
         }
-        return scrollDelta > 0 ? -1 : 1;
     }
 
     /** The picker colour for a style: its body colour lifted to be readable; None is a fixed grey. */

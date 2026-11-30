@@ -3,7 +3,6 @@ package dev.rocketify.plume.network;
 import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.config.ServerConfig;
 import dev.rocketify.plume.config.SyncedServerValues;
-import dev.rocketify.plume.item.RocketifyPlumeItem;
 import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.registry.ModItems;
 import net.minecraft.server.MinecraftServer;

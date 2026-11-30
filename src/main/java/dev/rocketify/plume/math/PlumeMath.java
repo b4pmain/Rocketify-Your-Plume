@@ -190,6 +190,14 @@ public final class PlumeMath {
     }
 
     /**
+     * Whether a plume is drawn as hit: the collision found a hit and the cut is clearly short of the drawn length.
+     * The mesh and the bend easing share this so the tail only straightens when a splash is actually drawn.
+     */
+    public static boolean isDrawnHit(boolean hit, double cut, double length, double margin) {
+        return hit && cut < length - margin;
+    }
+
+    /**
      * Lateral offset at t = 1 for the offset curve {@code tipOffset * bendWeight(t, startT)}, chosen so the tail's
      * tangent at the tip makes {@code angleRad} with the axis: {@code length * (1 - startT) * tan(angle) / 2}.
      */

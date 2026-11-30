@@ -43,13 +43,16 @@ To change the style, use the "Rocketify Plume" item (`rocketify_plume:rocketify_
 - Right-click a CPS thruster to apply the selected style. Right-click no longer cycles. On a multiblock thruster the click applies to its controller.
 - The new style appears in the action bar. The item only works while `overrideCpsPlumes` is on. The style is saved with the thruster and synced to clients.
 
-Limits: the selection cannot be changed with the tool in the off hand. On macOS, Alt + scroll may not register, because the OS reports it as horizontal scroll. On a server without 0.3.0, picking a style does nothing and the tool keeps its default, Plasma.
+Limits:
+- The selection cannot be changed with the tool in the off hand. Right-click from the off hand applies the style stored on that off-hand stack, which is usually Plasma.
+- On a server without 0.3.0, the picker does not change the selection, and right-click keeps the server's old cycling behaviour.
+- 0.3.0 adds a new synced data component, so a 0.2 client probably cannot join a 0.3.0 server. Update clients with the server.
 
 ## Plume bend
 
 When a thruster moves sideways, the tail of its plume bends away from the motion, like exhaust in a crosswind. Tumbling bends it too.
 
-- Bending starts at 30 m/s of sideways speed and is full at 100 m/s (smoothstep).
+- Bending starts at 30 m/s of sideways speed and is full at 100 m/s (smoothstep). This band is fixed and not configurable.
 - Merged plumes bend at 1/sqrt(n) of a single engine's strength, where n is the number of engines.
 - Only the tail bends: from after the last shock diamond, and no earlier than 70% of the length. The diamonds stay straight.
 - At full strength the tip points up to `bendMaxAngleDeg` off the thrust axis.

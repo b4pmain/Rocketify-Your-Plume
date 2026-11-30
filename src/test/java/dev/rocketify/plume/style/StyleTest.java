@@ -1,5 +1,6 @@
 package dev.rocketify.plume.style;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,6 +10,15 @@ import com.mojang.serialization.JsonOps;
 import org.junit.jupiter.api.Test;
 
 class StyleTest {
+    @Test
+    void enumOrderIsPinned() {
+        // The stream codec sends ordinals and the picker lays out styles in this order.
+        assertArrayEquals(new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.TRADITIONAL, PlumeStyle.RCS,
+                PlumeStyle.ION, PlumeStyle.VENT, PlumeStyle.NONE}, PlumeStyle.values());
+        assertEquals("PLASMA,TRADITIONAL,RCS,ION,VENT,NONE", String.join(",",
+                java.util.Arrays.stream(PlumeStyle.values()).map(Enum::name).toList()));
+    }
+
     @Test
     void cycleForwardWraps() {
         assertEquals(PlumeStyle.TRADITIONAL, PlumeStyle.PLASMA.next());

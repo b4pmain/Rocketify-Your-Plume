@@ -2,16 +2,16 @@ package dev.rocketify.plume.item;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.config.ServerConfig;
-import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.mixin.ThrusterControllerAccessor;
+import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.RocketifyStyleHolder;
+import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
-import java.util.List;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -29,6 +29,12 @@ public class RocketifyPlumeItem extends Item {
     /** The style stored on the tool; a stack with no component (or any other item) reads as PLASMA. */
     public static PlumeStyle selectedStyle(ItemStack stack) {
         return stack.getOrDefault(ModDataComponents.SELECTED_STYLE.get(), PlumeStyle.PLASMA);
+    }
+
+    /** Changing the selected style is not a re-equip: only a different item or slot is. */
+    @Override
+    public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+        return slotChanged || !ItemStack.isSameItem(oldStack, newStack);
     }
 
     @Override

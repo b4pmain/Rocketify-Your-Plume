@@ -39,7 +39,7 @@ public abstract class SafeBlockEntityRendererMixin {
             reach = Math.min(PlumeMath.HARD_MAX_LENGTH, Math.max(SyncedServerValues.singleEngineMaxLength(),
                     Math.max(SyncedServerValues.multiblockMaxLength(), SyncedServerValues.clusterMaxLength())));
         } else {
-            reach += rocketify$bendReach(leading);
+            reach += rocketify$bendReach(leading, reach);
         }
         return original.inflate(reach + ClientConfig.SPLASH_MAX_RADIUS.get() + 2.0);
     }
@@ -56,19 +56,19 @@ public abstract class SafeBlockEntityRendererMixin {
     }
 
     /**
-     * Extra sideways room for a bent tail: {@code length * tan(maxAngle)} while the cluster's drawn bend is
-     * non-zero (and bending is on), otherwise 0 so the bound is unchanged.
+     * Extra sideways room for a bent tail: the largest lateral offset the mesh can apply for a plume of length
+     * {@code reach}, while the cluster's drawn bend is visible (and bending is on), otherwise 0.
      */
     @Unique
-    private static double rocketify$bendReach(PlumeCluster cluster) {
+    private static double rocketify$bendReach(PlumeCluster cluster, double reach) {
         float bx = cluster.bendX;
         float by = cluster.bendY;
         float bz = cluster.bendZ;
         double maxDeg = ClientConfig.BEND_MAX_ANGLE_DEG.get();
-        if (!(bx * bx + by * by + bz * bz > 0) || !ClientConfig.PLUME_BEND.get() || !(maxDeg > 0)) {
+        if (!(bx * bx + by * by + bz * bz > 1e-8) || !ClientConfig.PLUME_BEND.get() || !(maxDeg > 0)) {
             return 0;
         }
-        double extra = cluster.drawnLength * Math.tan(Math.toRadians(maxDeg));
+        double extra = PlumeMath.bendTipOffset(reach, PlumeMath.BEND_TAIL_START, Math.toRadians(maxDeg));
         return extra >= 0 && extra < Double.POSITIVE_INFINITY ? extra : 0;
     }
 }

@@ -3,16 +3,16 @@ package dev.rocketify.plume.client.picker;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.item.RocketifyPlumeItem;
-import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.style.PlumeStyle;
+import net.minecraft.Util;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.locale.Language;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
@@ -29,15 +29,20 @@ public final class StylePickerOverlay {
     private static final int N = STYLES.length;
     private static final int GAP = 10;
     private static final int PAD = 3;
-    /** Above the vanilla held-item name (about 59 px from the bottom). */
-    private static final int LABEL_FROM_BOTTOM = 74;
-    private static final int STRIP_FROM_BOTTOM = 90;
+    /** Above the vanilla action bar (about 63-72 px from the bottom) and held-item name (about 59 px). */
+    private static final int LABEL_FROM_BOTTOM = 84;
+    private static final int STRIP_FROM_BOTTOM = 98;
 
     private static final Component[] NAMES = new Component[N];
     private static final int[] BRIGHT = new int[N];
     private static final int[] DIM = new int[N];
     private static final int[] WIDTHS = new int[N];
     private static Language widthsLanguage;
+
+    private static final PickerInput.Scroll SCROLL = new PickerInput.Scroll();
+    /** The style just picked, shown and cycled from until the server's echo catches up; null when none. */
+    private static PlumeStyle pending;
+    private static long pendingSetMs;
 
     static {
         for (int i = 0; i < N; i++) {
@@ -66,18 +71,33 @@ public final class StylePickerOverlay {
                 || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_ALT);
     }
 
+    /** The style to show and cycle from: the pending pick while it is fresh and unechoed, else the stack's. */
+    private static PlumeStyle currentStyle(ItemStack stack) {
+        PlumeStyle stored = RocketifyPlumeItem.selectedStyle(stack);
+        if (pending != null && !PickerInput.pendingActive(stored, pending, Util.getMillis() - pendingSetMs)) {
+            pending = null;
+        }
+        return pending != null ? pending : stored;
+    }
+
     public static void onScroll(InputEvent.MouseScrollingEvent event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = activePlayer(mc);
-        int steps = PickerInput.consume(player != null, player != null && altDown(mc), event.getScrollDeltaY());
-        if (steps == 0) {
+        boolean holding = player != null;
+        boolean alt = holding && altDown(mc);
+        double dx = event.getScrollDeltaX();
+        double dy = event.getScrollDeltaY();
+        int steps = SCROLL.consume(holding, alt, dx, dy);
+        if (!PickerInput.applies(holding, alt, dx, dy)) {
             return;
         }
         event.setCanceled(true);
-        ItemStack stack = player.getMainHandItem();
-        PlumeStyle next = PlumeStyle.cycle(RocketifyPlumeItem.selectedStyle(stack), steps);
-        // Instant feedback; the server's write comes back through the normal item sync.
-        stack.set(ModDataComponents.SELECTED_STYLE.get(), next);
+        if (steps == 0 || !StylePickerNet.canSend()) {
+            return;
+        }
+        PlumeStyle next = PlumeStyle.cycle(currentStyle(player.getMainHandItem()), steps);
+        pending = next;
+        pendingSetMs = Util.getMillis();
         StylePickerNet.sendSelectStyle(next);
     }
 
@@ -91,15 +111,9 @@ public final class StylePickerOverlay {
             return;
         }
         Font font = mc.font;
-        int sel = RocketifyPlumeItem.selectedStyle(player.getMainHandItem()).ordinal();
+        int sel = currentStyle(player.getMainHandItem()).ordinal();
         int cx = g.guiWidth() / 2;
         int h = g.guiHeight();
-
-        if (!altDown(mc)) {
-            Component name = NAMES[sel];
-            g.drawString(font, name, cx - font.width(name) / 2, h - LABEL_FROM_BOTTOM, BRIGHT[sel]);
-            return;
-        }
 
         Language lang = Language.getInstance();
         if (lang != widthsLanguage) {
@@ -108,6 +122,12 @@ public final class StylePickerOverlay {
             }
             widthsLanguage = lang;
         }
+
+        if (!altDown(mc)) {
+            g.drawString(font, NAMES[sel], cx - WIDTHS[sel] / 2, h - LABEL_FROM_BOTTOM, BRIGHT[sel]);
+            return;
+        }
+
         int total = GAP * (N - 1);
         for (int i = 0; i < N; i++) {
             total += WIDTHS[i];

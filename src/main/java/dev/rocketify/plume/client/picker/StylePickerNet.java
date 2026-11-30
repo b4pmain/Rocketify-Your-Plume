@@ -11,10 +11,15 @@ public final class StylePickerNet {
     private StylePickerNet() {
     }
 
-    /** Sends the selection only when connected and the server has the channel (the payload is optional). */
-    public static void sendSelectStyle(PlumeStyle style) {
+    /** True when connected and the server has the channel (the payload is optional, so older servers lack it). */
+    public static boolean canSend() {
         ClientPacketListener connection = Minecraft.getInstance().getConnection();
-        if (connection != null && connection.hasChannel(SelectStylePayload.TYPE)) {
+        return connection != null && connection.hasChannel(SelectStylePayload.TYPE);
+    }
+
+    /** Sends the selection when {@link #canSend()}. */
+    public static void sendSelectStyle(PlumeStyle style) {
+        if (canSend()) {
             PacketDistributor.sendToServer(new SelectStylePayload(style));
         }
     }

@@ -114,19 +114,22 @@ public final class RocketifyPlumeRenderer {
         float brightness = ClientConfig.BRIGHTNESS.get().floatValue();
         double dt = frameSeconds(cluster);
         double length = easeDrawn(cluster, dt, lengthOf(cluster), brightness * cluster.fade);
-        easeBend(cluster, dt);
         if (!(length > 0)) {
+            // Nothing is drawn: ease toward straight so the plume does not pop bent when it comes back.
+            easeBend(cluster, dt, true);
             return;
         }
-        BEND.set(cluster.bendX, cluster.bendY, cluster.bendZ);
-        toLeaderFrame(be, partialTicks);
-        PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION);
 
         PlumeShape shape = SHAPE.reset();
         shape.style = style;
         shape.length = (float) length;
         shape.baseRadius = (float) (cluster.baseRadius * style.widthMul());
         applyCollision(cluster, shape);
+        // Same predicate the mesh uses (shape.hit), so the bend only straightens when a hit plume is actually drawn.
+        easeBend(cluster, dt, shape.hit);
+        BEND.set(cluster.bendX, cluster.bendY, cluster.bendZ);
+        toLeaderFrame(be, partialTicks);
+        PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION);
         shape.seed = pos.hashCode();
         shape.brightness = cluster.drawnBrightness;
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
@@ -225,11 +228,11 @@ public final class RocketifyPlumeRenderer {
 
     /**
      * Eases the cluster's drawn world bend toward its target over {@code dt} seconds (tau {@link #BEND_EASE_TAU}).
-     * A non-finite target counts as 0. While the plume hits something the target is 0 (the mesh draws a hit plume
-     * straight), so the bend eases back in from straight once the hit clears instead of popping in.
+     * A non-finite target counts as 0. While {@code straight} the target is 0 (the mesh draws a drawn-hit plume
+     * straight, see {@link PlumeMath#isDrawnHit}), so the bend eases back in from straight once the hit clears.
      */
-    private static void easeBend(PlumeCluster cluster, double dt) {
-        boolean hit = cluster.hasResult && cluster.hit;
+    private static void easeBend(PlumeCluster cluster, double dt, boolean straight) {
+        boolean hit = straight;
         cluster.bendX = (float) PlumeMath.ease(cluster.bendX, hit ? 0 : finiteOrZero(cluster.bendTx), dt, BEND_EASE_TAU);
         cluster.bendY = (float) PlumeMath.ease(cluster.bendY, hit ? 0 : finiteOrZero(cluster.bendTy), dt, BEND_EASE_TAU);
         cluster.bendZ = (float) PlumeMath.ease(cluster.bendZ, hit ? 0 : finiteOrZero(cluster.bendTz), dt, BEND_EASE_TAU);
@@ -435,7 +438,7 @@ public final class RocketifyPlumeRenderer {
         // The drawn length can be shorter than the collision target while the plume grows in or fades.
         float cut = Math.min(cluster.cutRendered, length);
         shape.cut = cut;
-        shape.hit = cluster.hit && cut < length - HIT_MARGIN;
+        shape.hit = cluster.hasResult && PlumeMath.isDrawnHit(cluster.hit, cut, length, HIT_MARGIN);
         if (!shape.hit) {
             return;
         }

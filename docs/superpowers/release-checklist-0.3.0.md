@@ -14,11 +14,13 @@ Jar: `build/libs/rocketify-plume-0.3.0.jar` (from `./gradlew clean test build --
 - [ ] Picker: label colours are readable; holding Alt shows the full strip (Plasma, Traditional, RCS, Ion, Vent, None).
 - [ ] Right-click applies the selected style and no longer cycles.
 - [ ] Icon: the new item icon shows.
-- [ ] Overlay position does not overlap the held-item name, boss bars or armour rows, in both survival and creative.
-- [ ] Does the held tool do an equip "bob" animation on every Alt+scroll? Note the answer.
-- [ ] Off-hand use cannot change the selection (known limit).
-- [ ] macOS: note whether Alt+scroll registers (known limit; the OS may report horizontal scroll).
-- [ ] A 0.3.0 client on a server without 0.3.0: no disconnect; picking a style does nothing and the tool keeps Plasma.
+- [ ] Overlay position does not overlap the action bar (right-click a thruster and check the "Style: ..." text), the held-item name, boss bars or armour rows, in both survival and creative.
+- [ ] The held tool does not do an equip "bob" animation on Alt+scroll (shouldCauseReequipAnimation override).
+- [ ] Off-hand use cannot change the selection (known limit); right-click from the off hand applies that stack's stored style (usually Plasma).
+- [ ] macOS: note whether Alt+scroll registers (the picker reads the larger of the horizontal and vertical scroll).
+- [ ] A 0.3.0 client on a server without 0.3.0: no disconnect; the picker does not change the selection and right-click keeps the server's old cycling behaviour.
+- [ ] A 0.2 client joining a 0.3.0 server is probably refused by registry sync (new synced data component); confirm and note the message.
+- [ ] Fast Alt+scroll on a dedicated server with some ping: the label does not flicker back, no steps are lost, and the held tool does not bob.
 - [ ] Merged contributor fixes (agy-0.3.0): under shaders, plumes draw after the deferred sky pass; shock diamonds fade before the tail.
 
 

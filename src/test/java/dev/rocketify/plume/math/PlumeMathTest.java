@@ -148,4 +148,14 @@ class PlumeMathTest {
         assertEquals(0.95, PlumeMath.bendStartT(0.99), 1e-9);
         assertEquals(0.7, PlumeMath.bendStartT(Double.NaN), 0);
     }
+
+    @Test
+    void drawnHitNeedsHitAndCutClearlyShort() {
+        assertTrue(PlumeMath.isDrawnHit(true, 5, 10, 0.05));
+        assertTrue(!PlumeMath.isDrawnHit(false, 5, 10, 0.05));
+        // A hit at the drawn length (stale cast, grow-in, throttle-down) is not drawn as hit, so it must not straighten the bend.
+        assertTrue(!PlumeMath.isDrawnHit(true, 10, 10, 0.05));
+        assertTrue(!PlumeMath.isDrawnHit(true, 9.96, 10, 0.05));
+        assertTrue(PlumeMath.isDrawnHit(true, 9.9, 10, 0.05));
+    }
 }
