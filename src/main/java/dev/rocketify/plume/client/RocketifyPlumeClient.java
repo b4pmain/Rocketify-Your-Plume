@@ -4,6 +4,7 @@ import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.client.cluster.PlumeRegistries;
 import dev.rocketify.plume.client.cluster.PlumeTracking;
 import dev.rocketify.plume.client.collision.RayBudget;
+import dev.rocketify.plume.client.picker.StylePickerOverlay;
 import dev.rocketify.plume.client.render.RocketifyPlumeRenderer;
 import dev.rocketify.plume.compat.IrisCompat;
 import dev.rocketify.plume.config.ClientConfig;
@@ -14,7 +15,10 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
@@ -45,9 +49,15 @@ public final class RocketifyPlumeClient {
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onLevelUnload);
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onLoggingOut);
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener(StylePickerOverlay::onScroll);
+        modBus.addListener(RocketifyPlumeClient::onRegisterGuiLayers);
         modBus.addListener(RocketifyPlumeClient::onConfigReload);
         // Server values pushed mid-session (override toggled, lengths changed) rebuild the plumes like a reload.
         SyncedServerValues.setChangeListener(RocketifyPlumeClient::clearRegistryOnClientThread);
+    }
+
+    private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.HOTBAR, StylePickerOverlay.LAYER_ID, StylePickerOverlay::render);
     }
 
     /** Refills the global collision ray budget before this tick's cluster hooks spend it. */
