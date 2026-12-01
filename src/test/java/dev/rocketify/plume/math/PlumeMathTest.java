@@ -159,16 +159,19 @@ class PlumeMathTest {
     }
 
     @Test
-    void altitudeExpansionLinearTo60Deg() {
-        assertEquals(0, PlumeMath.expansionFactor(62, 62, 80000), 1e-9);
-        assertEquals(0, PlumeMath.expansionFactor(0, 62, 80000), 1e-9);
-        assertEquals(1, PlumeMath.expansionFactor(80000, 62, 80000), 1e-9);
-        assertEquals(1, PlumeMath.expansionFactor(100000, 62, 80000), 1e-9);
-        assertEquals(0.5, PlumeMath.expansionFactor(40031, 62, 80000), 1e-9);
-        assertEquals(0, PlumeMath.expansionFactor(Double.NaN, 62, 80000), 0);
-        assertEquals(0, PlumeMath.expansionFactor(1000, 80000, 62), 0);
+    void altitudeExpansionLinearTo45DegBell() {
+        assertEquals(0, PlumeMath.expansionFactor(5000, 5000, 85000), 1e-9);
+        assertEquals(0, PlumeMath.expansionFactor(62, 5000, 85000), 1e-9);
+        assertEquals(1, PlumeMath.expansionFactor(85000, 5000, 85000), 1e-9);
+        assertEquals(1, PlumeMath.expansionFactor(100000, 5000, 85000), 1e-9);
+        assertEquals(0.5, PlumeMath.expansionFactor(45000, 5000, 85000), 1e-9);
+        assertEquals(0, PlumeMath.expansionFactor(Double.NaN, 5000, 85000), 0);
+        assertEquals(0, PlumeMath.expansionFactor(10000, 85000, 5000), 0);
         assertEquals(0, PlumeMath.expansionTan(0), 1e-9);
-        assertEquals(Math.tan(Math.toRadians(60)), PlumeMath.expansionTan(1), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(45)), PlumeMath.expansionTan(1), 1e-9);
+        assertEquals(0, PlumeMath.expansionBell(0), 1e-9);
+        assertTrue(PlumeMath.expansionBell(0.5) > 0.5, "slightly bell-shaped expansion flares from nozzle");
+        assertEquals(1, PlumeMath.expansionBell(1), 1e-9);
         assertEquals(1, PlumeMath.expansionDiamondFade(0), 1e-9);
         assertEquals(0, PlumeMath.expansionDiamondFade(1), 1e-9);
     }

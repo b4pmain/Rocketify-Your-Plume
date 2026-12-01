@@ -461,7 +461,7 @@ public final class RocketifyPlumeRenderer {
                 ? PlumeMath.diamondProfile(t)
                 : PlumeMath.wideningProfile(t, style.endScale());
         double radiusAtCut = shape.baseRadius * profile
-                + (shape.expansionFactor > 0 ? cut * PlumeMath.expansionTan(shape.expansionFactor) : 0);
+                + (shape.expansionFactor > 0 ? length * PlumeMath.expansionTan(shape.expansionFactor) * PlumeMath.expansionBell(t) : 0);
         shape.splashRadius = (float) PlumeMath.splashRadius(radiusAtCut, length - cut,
                 ClientConfig.SPLASH_SPREAD.get(), ClientConfig.SPLASH_MAX_RADIUS.get());
     }

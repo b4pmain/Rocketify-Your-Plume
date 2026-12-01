@@ -194,8 +194,9 @@ class PlumeMeshBuilderTest {
     void plasmaDiamondsSitOnAxisInsideBody() {
         PlumeShape s = shape(PlumeStyle.PLASMA, 20, 20);
         List<V> all = record(s, Lod.NEAR, 0.6f).vertices;
-        List<V> diamonds = all.subList(3 * shellVertices(Lod.NEAR), all.size());
-        assertEquals(builder.diamondVerticesWritten(), diamonds.size());
+        int start = 3 * shellVertices(Lod.NEAR);
+        List<V> diamonds = all.subList(start, start + builder.diamondVerticesWritten());
+        assertEquals(all.size() - start - 2 * Lod.NEAR.segments * 4, diamonds.size());
         assertTrue(diamonds.size() >= 64 * 3, "expected several diamonds, got " + diamonds.size() / 64);
         assertEquals(0, diamonds.size() % 64);
         int tips = 0;
@@ -273,8 +274,10 @@ class PlumeMeshBuilderTest {
         assertEquals(0.4, first.radial(), 1e-4);
         int splash = 3 * Lod.NEAR.segments * 4;
         int diamonds = builder.diamondVerticesWritten();
+        int nozzleGlow = 2 * Lod.NEAR.segments * 4;
         assertTrue(diamonds > 0, "Plasma at NEAR draws diamonds");
-        assertEquals(3 * shellVertices(Lod.NEAR) + diamonds + splash, all.size(), "body + streak + sheath");
+        assertEquals(3 * shellVertices(Lod.NEAR) + diamonds + nozzleGlow + splash, all.size(),
+                "body + streak + sheath + diamonds + nozzleGlow + splash");
         assertTrue(all.size() <= PlumeMeshBuilder.maxVertices(Lod.NEAR, s.maxDiamonds));
         for (V v : all) {
             assertNotEquals(plasma.coreArgb() & 0xFFFFFF, v.argb() & 0xFFFFFF, "no core-coloured vertex");
@@ -584,9 +587,10 @@ class PlumeMeshBuilderTest {
         int n = PlumeMath.diamondCells(20, 0.4, 20, 8, c, h, r, a);
         assertTrue(n >= 2);
         List<V> straightAll = record(shape(PlumeStyle.PLASMA, 20, 20), Lod.NEAR, 0.6f).vertices;
-        List<V> straight = straightAll.subList(3 * shellVertices(Lod.NEAR), straightAll.size());
+        int start = 3 * shellVertices(Lod.NEAR);
+        List<V> straight = straightAll.subList(start, start + n * 64);
         List<V> bentAll = record(bent(shape(PlumeStyle.PLASMA, 20, 20)), Lod.NEAR, 0.6f).vertices;
-        List<V> bentDiamonds = bentAll.subList(3 * shellVertices(Lod.NEAR), bentAll.size());
+        List<V> bentDiamonds = bentAll.subList(start, start + n * 64);
         assertEquals(n * 64, bentDiamonds.size());
         for (int i = 0; i < n; i++) {
             List<V> sSlice = straight.subList(64 * i, 64 * (i + 1));

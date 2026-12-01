@@ -67,8 +67,8 @@ class ConfigRangeTest {
     @Test
     void expansionAndSyncedDefaults() {
         assertEquals(true, ClientConfig.PLUME_EXPANSION.getDefault());
-        assertEquals(62.0, ClientConfig.EXPANSION_MIN_Y.getDefault());
-        assertEquals(80000.0, ClientConfig.EXPANSION_MAX_Y.getDefault());
+        assertEquals(5000.0, ClientConfig.EXPANSION_MIN_Y.getDefault());
+        assertEquals(85000.0, ClientConfig.EXPANSION_MAX_Y.getDefault());
         assertEquals(1.4, ClientConfig.CLUSTER_RADIUS.getDefault());
         assertEquals(10, ClientConfig.COLLISION_RAYS_PER_SECOND.getDefault());
         assertEquals(24, ClientConfig.SPLASH_MAX_RADIUS.getDefault());

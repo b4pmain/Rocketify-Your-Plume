@@ -94,15 +94,15 @@ public final class ClientConfig {
                 .comment("Largest angle, in degrees, the tail of a plume can bend away from its axis.")
                 .defineInRange("bendMaxAngleDeg", 60.0, 0.0, 85.0);
         PLUME_EXPANSION = b
-                .comment("Expand plume diameter linearly with altitude (0 deg at expansionMinY to 60 deg at expansionMaxY),",
+                .comment("Expand plume diameter linearly with altitude (0 deg at expansionMinY to 45 deg at expansionMaxY),",
                         "fading out shock diamonds as the atmosphere thins.")
                 .define("plumeExpansion", true);
         EXPANSION_MIN_Y = b
-                .comment("World Y altitude where plume expansion begins (0 degrees; default sea level = 62).")
-                .defineInRange("expansionMinY", 62.0, -2048.0, 1_000_000.0);
+                .comment("World Y altitude where plume expansion begins (0 degrees).")
+                .defineInRange("expansionMinY", 5000.0, -2048.0, 1_000_000.0);
         EXPANSION_MAX_Y = b
-                .comment("World Y altitude where plume expansion reaches full 60 degrees outwards (vacuum).")
-                .defineInRange("expansionMaxY", 80000.0, -2048.0, 1_000_000.0);
+                .comment("World Y altitude where plume expansion reaches full 45 degrees outwards (vacuum).")
+                .defineInRange("expansionMaxY", 85000.0, -2048.0, 1_000_000.0);
         SPEC = b.build();
     }
 

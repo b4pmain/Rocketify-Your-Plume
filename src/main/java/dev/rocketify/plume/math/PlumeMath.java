@@ -214,7 +214,7 @@ public final class PlumeMath {
     }
 
     /** Maximum outward expansion half-angle (degrees) at or above max expansion altitude (vacuum). */
-    public static final double EXPANSION_MAX_ANGLE_DEG = 60.0;
+    public static final double EXPANSION_MAX_ANGLE_DEG = 45.0;
 
     /**
      * Normalized altitude expansion factor in [0, 1], linear from {@code minY} (0) to {@code maxY} (1).
@@ -231,6 +231,15 @@ public final class PlumeMath {
     public static double expansionTan(double factor) {
         double f = Double.isNaN(factor) ? 0 : clamp(factor, 0, 1);
         return Math.tan(Math.toRadians(EXPANSION_MAX_ANGLE_DEG * f));
+    }
+
+    /**
+     * Slightly bell-shaped expansion profile along fraction {@code t} in [0, 1]: flares noticeably right from
+     * the nozzle ({@code slope 1.25}) and eases gently to 1 at the tip.
+     */
+    public static double expansionBell(double t) {
+        double tc = clamp(t, 0, 1);
+        return tc * (1.0 + 0.25 * (1.0 - tc));
     }
 
     /** Shock-diamond visibility multiplier as the plume expands with altitude: 1 at sea level, fading smoothly to 0. */
