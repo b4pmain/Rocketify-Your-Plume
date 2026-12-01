@@ -536,16 +536,18 @@ public final class PlumeRegistry {
             if (!everActive || fadeTicks <= 0) {
                 return false;
             }
+            // RCS transitions 3x faster than main engines.
+            int hold = source.style() == PlumeStyle.RCS ? Math.max(1, Math.round(fadeTicks / 3f)) : fadeTicks;
             if (fading) {
                 remaining--;
             } else {
                 fading = true;
-                remaining = fadeTicks;
+                remaining = hold;
             }
             if (remaining <= 0) {
                 return false;
             }
-            fade = Math.min(1f, remaining / (float) fadeTicks);
+            fade = Math.min(1f, remaining / (float) hold);
             power = heldPower * fade;
             return true;
         }

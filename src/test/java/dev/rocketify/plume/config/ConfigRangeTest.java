@@ -18,7 +18,7 @@ class ConfigRangeTest {
     void renderDistanceRange() {
         assertEquals(16, min(ClientConfig.MAX_RENDER_DISTANCE));
         assertEquals(16384, max(ClientConfig.MAX_RENDER_DISTANCE));
-        assertEquals(256, ClientConfig.MAX_RENDER_DISTANCE.getDefault());
+        assertEquals(16384, ClientConfig.MAX_RENDER_DISTANCE.getDefault());
     }
 
     @Test
@@ -46,7 +46,7 @@ class ConfigRangeTest {
         assertEquals(40.0, ServerConfig.MULTIBLOCK_MAX_LENGTH.getDefault());
         assertEquals(1.0, min(ServerConfig.CLUSTER_MAX_LENGTH));
         assertEquals(200.0, max(ServerConfig.CLUSTER_MAX_LENGTH));
-        assertEquals(100.0, ServerConfig.CLUSTER_MAX_LENGTH.getDefault());
+        assertEquals(200.0, ServerConfig.CLUSTER_MAX_LENGTH.getDefault());
     }
 
     @Test
@@ -59,8 +59,18 @@ class ConfigRangeTest {
     @Test
     void bendConfig() {
         assertEquals(true, ClientConfig.PLUME_BEND.getDefault());
-        assertEquals(70.0, ClientConfig.BEND_MAX_ANGLE_DEG.getDefault());
+        assertEquals(60.0, ClientConfig.BEND_MAX_ANGLE_DEG.getDefault());
         assertEquals(0.0, min(ClientConfig.BEND_MAX_ANGLE_DEG));
         assertEquals(85.0, max(ClientConfig.BEND_MAX_ANGLE_DEG));
+    }
+
+    @Test
+    void expansionAndSyncedDefaults() {
+        assertEquals(true, ClientConfig.PLUME_EXPANSION.getDefault());
+        assertEquals(62.0, ClientConfig.EXPANSION_MIN_Y.getDefault());
+        assertEquals(80000.0, ClientConfig.EXPANSION_MAX_Y.getDefault());
+        assertEquals(1.4, ClientConfig.CLUSTER_RADIUS.getDefault());
+        assertEquals(10, ClientConfig.COLLISION_RAYS_PER_SECOND.getDefault());
+        assertEquals(24, ClientConfig.SPLASH_MAX_RADIUS.getDefault());
     }
 }

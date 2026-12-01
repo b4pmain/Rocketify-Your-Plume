@@ -123,6 +123,8 @@ public final class PlumeMeshBuilder {
     private double bendTip;
     private double bendDirX;
     private double bendDirZ;
+    private double expansionTan;
+    private double diamondExpansionFade;
     // Per-shell state, set by shell().
     private int shellKind;
     private int jitterKey;
@@ -189,10 +191,18 @@ public final class PlumeMeshBuilder {
         shape = s;
         sink = out;
         cut = cutLength;
-        diamondCount = style.diamonds()
+        double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
+        expansionTan = expFactor > 0 ? PlumeMath.expansionTan(expFactor) : 0;
+        diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
+        diamondCount = style.diamonds() && diamondExpansionFade > 1e-3
                 ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
                         style.diamondZoneEnd(), diamondT, diamondHalfT, diamondRadius, diamondAlpha)
                 : 0;
+        if (diamondExpansionFade < 1.0) {
+            for (int i = 0; i < diamondCount; i++) {
+                diamondAlpha[i] *= diamondExpansionFade;
+            }
+        }
         pinchCount = style.profile() == ProfileKind.DIAMOND_WAIST ? diamondCount : 0;
         flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
         scroll = frac(flow); // the texture repeats, so only the fraction matters
@@ -524,7 +534,10 @@ public final class PlumeMeshBuilder {
                 ? PlumeMath.diamondProfile(t)
                 : PlumeMath.wideningProfile(t, style.endScale()));
         if (pinchCount > 0) {
-            r *= 1 - PINCH_DEPTH * pinch(t);
+            r *= 1 - PINCH_DEPTH * diamondExpansionFade * pinch(t);
+        }
+        if (expansionTan > 0) {
+            r += d * expansionTan;
         }
         if (shape.hit) {
             r *= 1 + FLARE_GAIN * Math.max(0, Math.min(1, (d / cut - FLARE_START) / (1 - FLARE_START)));

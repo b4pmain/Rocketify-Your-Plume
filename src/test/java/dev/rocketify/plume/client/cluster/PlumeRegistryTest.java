@@ -682,6 +682,22 @@ class PlumeRegistryTest {
     }
 
     @Test
+    void rcsFadesThreeTimesFaster() {
+        PlumeRegistry registry = registry();
+        FakeSource rcs = new FakeSource(FakeFrame.IDENTITY, 1, 0, 0, PlumeStyle.RCS);
+        registry.add(rcs);
+        registry.tick(1);
+        rcs.active = false;
+        // FADE_TICKS = 10 -> RCS holds for round(10/3) = 3 ticks, dropping on the 4th inactive tick.
+        for (int k = 0; k < 3; k++) {
+            registry.tick(2 + k);
+            assertNotNull(registry.clusterFor(rcs), "RCS still fading at tick " + k);
+        }
+        registry.tick(5);
+        assertNull(registry.clusterFor(rcs), "RCS finishes fading 3x faster than main engines");
+    }
+
+    @Test
     void memberChangeDoesNotBend() {
         PlumeRegistry registry = registry();
         FakeSource a = new FakeSource(1, 0, 0);

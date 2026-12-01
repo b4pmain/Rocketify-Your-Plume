@@ -28,7 +28,7 @@ class SyncedServerValuesTest {
         assertEquals(4.0, SyncedServerValues.minPlumeLength(), 1e-9);
         assertEquals(20.0, SyncedServerValues.singleEngineMaxLength(), 1e-9);
         assertEquals(40.0, SyncedServerValues.multiblockMaxLength(), 1e-9);
-        assertEquals(100.0, SyncedServerValues.clusterMaxLength(), 1e-9);
+        assertEquals(200.0, SyncedServerValues.clusterMaxLength(), 1e-9);
     }
 
     @Test

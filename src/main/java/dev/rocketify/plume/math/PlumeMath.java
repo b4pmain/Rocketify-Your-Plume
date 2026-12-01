@@ -213,6 +213,32 @@ public final class PlumeMath {
         return length * (1 - startT) * Math.tan(angleRad) / 2;
     }
 
+    /** Maximum outward expansion half-angle (degrees) at or above max expansion altitude (vacuum). */
+    public static final double EXPANSION_MAX_ANGLE_DEG = 60.0;
+
+    /**
+     * Normalized altitude expansion factor in [0, 1], linear from {@code minY} (0) to {@code maxY} (1).
+     * Returns 0 for NaN or degenerate bounds ({@code maxY <= minY}).
+     */
+    public static double expansionFactor(double y, double minY, double maxY) {
+        if (Double.isNaN(y) || Double.isNaN(minY) || Double.isNaN(maxY) || !(maxY > minY)) {
+            return 0;
+        }
+        return clamp((y - minY) / (maxY - minY), 0, 1);
+    }
+
+    /** Tangent of the outward expansion half-angle (0..{@link #EXPANSION_MAX_ANGLE_DEG} degrees) for {@code factor}. */
+    public static double expansionTan(double factor) {
+        double f = Double.isNaN(factor) ? 0 : clamp(factor, 0, 1);
+        return Math.tan(Math.toRadians(EXPANSION_MAX_ANGLE_DEG * f));
+    }
+
+    /** Shock-diamond visibility multiplier as the plume expands with altitude: 1 at sea level, fading smoothly to 0. */
+    public static double expansionDiamondFade(double factor) {
+        double f = Double.isNaN(factor) ? 0 : clamp(factor, 0, 1);
+        return 1.0 - smoothstep(0.0, 0.7, f);
+    }
+
     /** Where the bend starts: {@link #BEND_TAIL_START} (first quarter straight, remaining 3/4 curves). */
     public static double bendStartT(double lastDiamondEndT) {
         return BEND_TAIL_START;

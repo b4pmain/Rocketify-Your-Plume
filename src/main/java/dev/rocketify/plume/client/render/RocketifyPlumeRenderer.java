@@ -16,6 +16,7 @@ import dev.rocketify.plume.compat.IrisCompat;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.config.SyncedServerValues;
 import dev.rocketify.plume.math.PlumeMath;
+import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.ProfileKind;
 import dev.rocketify.plume.style.StyleParams;
 import dev.rocketify.plume.style.StyleTable;
@@ -112,6 +113,7 @@ public final class RocketifyPlumeRenderer {
         }
         StyleParams style = StyleTable.of(cluster.style);
         float brightness = ClientConfig.BRIGHTNESS.get().floatValue();
+        double worldY = CENTROID.y;
         double dt = frameSeconds(cluster);
         double length = easeDrawn(cluster, dt, lengthOf(cluster), brightness * cluster.fade);
         if (!(length > 0)) {
@@ -124,6 +126,10 @@ public final class RocketifyPlumeRenderer {
         shape.style = style;
         shape.length = (float) length;
         shape.baseRadius = (float) (cluster.baseRadius * style.widthMul());
+        if (ClientConfig.PLUME_EXPANSION.get()) {
+            shape.expansionFactor = (float) PlumeMath.expansionFactor(
+                    worldY, ClientConfig.EXPANSION_MIN_Y.get(), ClientConfig.EXPANSION_MAX_Y.get());
+        }
         applyCollision(cluster, shape);
         // Same predicate the mesh uses (shape.hit), so the bend only straightens when a hit plume is actually drawn.
         easeBend(cluster, dt, shape.hit);
@@ -190,8 +196,9 @@ public final class RocketifyPlumeRenderer {
     private static double easeDrawn(PlumeCluster cluster, double dt, double targetLength, float targetBrightness) {
         double length = targetLength > 0 && targetLength < Double.POSITIVE_INFINITY ? targetLength : 0;
         double brightness = targetBrightness > 0 && targetBrightness < Float.POSITIVE_INFINITY ? targetBrightness : 0;
-        cluster.drawnLength = (float) PlumeMath.ease(cluster.drawnLength, length, dt, DRAW_EASE_TAU);
-        cluster.drawnBrightness = (float) PlumeMath.ease(cluster.drawnBrightness, brightness, dt, DRAW_EASE_TAU);
+        double tau = cluster.style == PlumeStyle.RCS ? DRAW_EASE_TAU / 3.0 : DRAW_EASE_TAU;
+        cluster.drawnLength = (float) PlumeMath.ease(cluster.drawnLength, length, dt, tau);
+        cluster.drawnBrightness = (float) PlumeMath.ease(cluster.drawnBrightness, brightness, dt, tau);
         return cluster.drawnLength;
     }
 
@@ -234,9 +241,10 @@ public final class RocketifyPlumeRenderer {
      */
     private static void easeBend(PlumeCluster cluster, double dt, boolean straight) {
         boolean hit = straight;
-        cluster.bendX = (float) PlumeMath.ease(cluster.bendX, hit ? 0 : finiteOrZero(cluster.bendTx), dt, BEND_EASE_TAU);
-        cluster.bendY = (float) PlumeMath.ease(cluster.bendY, hit ? 0 : finiteOrZero(cluster.bendTy), dt, BEND_EASE_TAU);
-        cluster.bendZ = (float) PlumeMath.ease(cluster.bendZ, hit ? 0 : finiteOrZero(cluster.bendTz), dt, BEND_EASE_TAU);
+        double tau = cluster.style == PlumeStyle.RCS ? BEND_EASE_TAU / 3.0 : BEND_EASE_TAU;
+        cluster.bendX = (float) PlumeMath.ease(cluster.bendX, hit ? 0 : finiteOrZero(cluster.bendTx), dt, tau);
+        cluster.bendY = (float) PlumeMath.ease(cluster.bendY, hit ? 0 : finiteOrZero(cluster.bendTy), dt, tau);
+        cluster.bendZ = (float) PlumeMath.ease(cluster.bendZ, hit ? 0 : finiteOrZero(cluster.bendTz), dt, tau);
     }
 
     private static double finiteOrZero(double v) {
@@ -434,7 +442,8 @@ public final class RocketifyPlumeRenderer {
             cluster.cutRendered = target;
             cluster.cutInitialized = true;
         } else {
-            cluster.cutRendered += (target - cluster.cutRendered) * CUT_EASE;
+            float cutEase = cluster.style == PlumeStyle.RCS ? Math.min(1f, CUT_EASE * 3f) : CUT_EASE;
+            cluster.cutRendered += (target - cluster.cutRendered) * cutEase;
         }
         // The drawn length can be shorter than the collision target while the plume grows in or fades.
         float cut = Math.min(cluster.cutRendered, length);
@@ -451,7 +460,8 @@ public final class RocketifyPlumeRenderer {
         double profile = style.profile() == ProfileKind.DIAMOND_WAIST
                 ? PlumeMath.diamondProfile(t)
                 : PlumeMath.wideningProfile(t, style.endScale());
-        double radiusAtCut = shape.baseRadius * profile;
+        double radiusAtCut = shape.baseRadius * profile
+                + (shape.expansionFactor > 0 ? cut * PlumeMath.expansionTan(shape.expansionFactor) : 0);
         shape.splashRadius = (float) PlumeMath.splashRadius(radiusAtCut, length - cut,
                 ClientConfig.SPLASH_SPREAD.get(), ClientConfig.SPLASH_MAX_RADIUS.get());
     }

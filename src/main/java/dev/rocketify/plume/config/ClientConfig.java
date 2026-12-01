@@ -26,6 +26,9 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue FADE_TICKS;
     public static final ModConfigSpec.BooleanValue PLUME_BEND;
     public static final ModConfigSpec.DoubleValue BEND_MAX_ANGLE_DEG;
+    public static final ModConfigSpec.BooleanValue PLUME_EXPANSION;
+    public static final ModConfigSpec.DoubleValue EXPANSION_MIN_Y;
+    public static final ModConfigSpec.DoubleValue EXPANSION_MAX_Y;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -36,7 +39,7 @@ public final class ClientConfig {
                 .comment("Maximum distance, in blocks, at which plumes are rendered. Thruster renderers' view distance is raised",
                         "to match while the override is on. Block entities still only exist inside loaded chunks or",
                         "sublevels, so plumes beyond that range cannot render.")
-                .defineInRange("maxRenderDistance", 256, 16, 16384);
+                .defineInRange("maxRenderDistance", 16384, 16, 16384);
         LOD_NEAR = b
                 .comment("Level-of-detail near threshold, in blocks. Closer than this uses full detail.")
                 .defineInRange("lodNear", 48, 8, 512);
@@ -52,7 +55,7 @@ public final class ClientConfig {
         CLUSTER_RADIUS = b
                 .comment("Merge radius as a multiplier on thruster width: thrusters whose nozzles are within",
                         "clusterRadius x width blocks of each other can merge into one cluster plume.")
-                .defineInRange("clusterRadius", 1.0, 0.25, 8.0);
+                .defineInRange("clusterRadius", 1.4, 0.25, 8.0);
         CLUSTER_MAX_ANGLE_DEG = b
                 .comment("Maximum angle, in degrees, between thruster directions for them to cluster.")
                 .defineInRange("clusterMaxAngleDeg", 10.0, 0.0, 90.0);
@@ -63,9 +66,9 @@ public final class ClientConfig {
                 .comment("How often, in ticks, clusters are rebuilt.")
                 .defineInRange("clusterRebuildTicks", 10, 1, 100);
         COLLISION_RAYS_PER_SECOND = b
-                .comment("Collision ray casts per second for each plume (spread evenly, so 8 casts at gaps of 2-3 ticks).",
+                .comment("Collision ray casts per second for each plume (spread evenly, so 10 casts at 2-tick gaps).",
                         "0 disables plume collision.")
-                .defineInRange("collisionRaysPerSecond", 8, 0, 20);
+                .defineInRange("collisionRaysPerSecond", 10, 0, 20);
         MAX_RAYS_PER_TICK = b
                 .comment("Global budget of collision rays cast per tick across all plumes. Each collision refresh casts",
                         "5 rays, so the minimum is 5. Use collisionRaysPerSecond = 0 to disable collision.")
@@ -75,7 +78,7 @@ public final class ClientConfig {
                 .defineInRange("splashSpread", 0.35, 0.0, 2.0);
         SPLASH_MAX_RADIUS = b
                 .comment("Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash.")
-                .defineInRange("splashMaxRadius", 12, 0, 64);
+                .defineInRange("splashMaxRadius", 24, 0, 64);
         DEPTH_PASS = b
                 .comment("Under an Iris shaderpack, also write each plume's outer hull to the depth buffer late in the frame,",
                         "so deferred packs do not paint the sky over plumes. No effect without a shaderpack.")
@@ -89,7 +92,17 @@ public final class ClientConfig {
                 .define("plumeBend", true);
         BEND_MAX_ANGLE_DEG = b
                 .comment("Largest angle, in degrees, the tail of a plume can bend away from its axis.")
-                .defineInRange("bendMaxAngleDeg", 70.0, 0.0, 85.0);
+                .defineInRange("bendMaxAngleDeg", 60.0, 0.0, 85.0);
+        PLUME_EXPANSION = b
+                .comment("Expand plume diameter linearly with altitude (0 deg at expansionMinY to 60 deg at expansionMaxY),",
+                        "fading out shock diamonds as the atmosphere thins.")
+                .define("plumeExpansion", true);
+        EXPANSION_MIN_Y = b
+                .comment("World Y altitude where plume expansion begins (0 degrees; default sea level = 62).")
+                .defineInRange("expansionMinY", 62.0, -2048.0, 1_000_000.0);
+        EXPANSION_MAX_Y = b
+                .comment("World Y altitude where plume expansion reaches full 60 degrees outwards (vacuum).")
+                .defineInRange("expansionMaxY", 80000.0, -2048.0, 1_000_000.0);
         SPEC = b.build();
     }
 

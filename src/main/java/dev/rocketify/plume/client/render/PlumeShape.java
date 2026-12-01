@@ -32,6 +32,8 @@ public final class PlumeShape {
     public float bendX, bendZ;
     /** Tip angle of the bend off the axis, in radians: the maximum angle times the strength. */
     public float bendAngleRad;
+    /** Altitude expansion factor in [0, 1]: 0 at sea level, 1 at vacuum (60 deg outward diameter expansion). */
+    public float expansionFactor;
 
     public PlumeShape() {
         reset();
@@ -55,6 +57,7 @@ public final class PlumeShape {
         bendX = 0;
         bendZ = 0;
         bendAngleRad = 0;
+        expansionFactor = 0;
         return this;
     }
 }

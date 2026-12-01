@@ -650,6 +650,29 @@ class PlumeMeshBuilderTest {
     }
 
     @Test
+    void altitudeExpansionWidensDiameterAndFadesDiamonds() {
+        PlumeShape sea = shape(PlumeStyle.PLASMA, 20, 20);
+        PlumeShape vac = shape(PlumeStyle.PLASMA, 20, 20);
+        vac.expansionFactor = 1.0f;
+        List<V> seaAll = record(sea, Lod.NEAR, 0.5f).vertices;
+        int seaDiamonds = builder.diamondVerticesWritten();
+        List<V> vacAll = record(vac, Lod.NEAR, 0.5f).vertices;
+        int vacDiamonds = builder.diamondVerticesWritten();
+
+        assertTrue(seaDiamonds > 0, "sea-level Plasma has shock diamonds");
+        assertEquals(0, vacDiamonds, "vacuum-expanded Plasma loses shock diamonds");
+
+        List<V> seaBody = shellSlice(seaAll, Lod.NEAR, 0);
+        List<V> vacBody = shellSlice(vacAll, Lod.NEAR, 0);
+        double maxSeaY = seaBody.stream().mapToDouble(v -> -v.y()).max().orElse(0);
+        double maxVacY = vacBody.stream().mapToDouble(v -> -v.y()).max().orElse(0);
+        assertEquals(maxSeaY, maxVacY, 1e-4, "plume does not get longer");
+        double maxSeaR = seaBody.stream().mapToDouble(V::radial).max().orElse(0);
+        double maxVacR = vacBody.stream().mapToDouble(V::radial).max().orElse(0);
+        assertTrue(maxVacR > maxSeaR * 10, "vacuum diameter expands dramatically: " + maxVacR + " vs " + maxSeaR);
+    }
+
+    @Test
     void lodForDistanceToleratesSwappedThresholds() {
         assertEquals(Lod.NEAR, Lod.forDistance(10, 48, 128));
         assertEquals(Lod.MID, Lod.forDistance(64, 48, 128));

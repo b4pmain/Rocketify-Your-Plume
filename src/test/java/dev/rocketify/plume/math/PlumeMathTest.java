@@ -157,4 +157,19 @@ class PlumeMathTest {
         assertTrue(!PlumeMath.isDrawnHit(true, 9.96, 10, 0.05));
         assertTrue(PlumeMath.isDrawnHit(true, 9.9, 10, 0.05));
     }
+
+    @Test
+    void altitudeExpansionLinearTo60Deg() {
+        assertEquals(0, PlumeMath.expansionFactor(62, 62, 80000), 1e-9);
+        assertEquals(0, PlumeMath.expansionFactor(0, 62, 80000), 1e-9);
+        assertEquals(1, PlumeMath.expansionFactor(80000, 62, 80000), 1e-9);
+        assertEquals(1, PlumeMath.expansionFactor(100000, 62, 80000), 1e-9);
+        assertEquals(0.5, PlumeMath.expansionFactor(40031, 62, 80000), 1e-9);
+        assertEquals(0, PlumeMath.expansionFactor(Double.NaN, 62, 80000), 0);
+        assertEquals(0, PlumeMath.expansionFactor(1000, 80000, 62), 0);
+        assertEquals(0, PlumeMath.expansionTan(0), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(60)), PlumeMath.expansionTan(1), 1e-9);
+        assertEquals(1, PlumeMath.expansionDiamondFade(0), 1e-9);
+        assertEquals(0, PlumeMath.expansionDiamondFade(1), 1e-9);
+    }
 }
