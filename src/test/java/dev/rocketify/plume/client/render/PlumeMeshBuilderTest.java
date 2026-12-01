@@ -143,18 +143,22 @@ class PlumeMeshBuilderTest {
     }
 
     @Test
-    void splashLiesOnPlane() {
+    void splashBillowsAboveImpactPlane() {
         PlumeShape s = hitShape(PlumeStyle.PLASMA, 20, 6);
         List<V> all = record(s, Lod.NEAR, 1.7f).vertices;
         int splash = 3 * Lod.NEAR.segments * 4;
         List<V> disc = all.subList(all.size() - splash, all.size());
         double maxRadial = 0;
+        double maxLift = 0;
         for (V v : disc) {
-            assertEquals(-6, v.y(), 1e-4);
+            double lift = v.y() - (-6.0);
+            assertTrue(lift >= -1e-4 && lift <= s.baseRadius * 0.5 + 1e-4, "splash lift " + lift);
+            maxLift = Math.max(maxLift, lift);
             maxRadial = Math.max(maxRadial, v.radial());
         }
-        assertTrue(maxRadial <= s.splashRadius + 1e-4, "splash radius " + maxRadial);
-        assertEquals(s.splashRadius, maxRadial, 1e-3, "outer splash ring reaches the splash radius");
+        assertTrue(maxLift > 0.05, "fiery splash billows off the surface");
+        assertTrue(maxRadial <= s.splashRadius * 1.36 + 1e-4, "splash radius " + maxRadial);
+        assertTrue(maxRadial >= s.splashRadius * 0.9, "outer flame tongues reach splash radius");
     }
 
     /** Inner splash alpha (radius 0 ring) for a style. */

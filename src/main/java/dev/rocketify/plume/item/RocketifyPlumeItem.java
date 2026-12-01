@@ -10,6 +10,8 @@ import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -75,6 +77,7 @@ public class RocketifyPlumeItem extends Item {
         be.setChanged();
         BlockState state = be.getBlockState();
         level.sendBlockUpdated(pos, state, state, 3);
+        level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.55f, 1.15f);
         if (player != null) {
             player.displayClientMessage(Component.translatable("rocketify_plume.message.style",
                     Component.translatable(next.langKey())), true);

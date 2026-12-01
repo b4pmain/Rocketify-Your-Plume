@@ -19,6 +19,8 @@ public final class PlumeShape {
     public float nx, ny, nz;
     public float splashRadius;
     public float brightness;
+    /** Normalized thrust power in [0, 1], used to scale violent tip flutter on high-power styles. */
+    public float power;
     public int seed;
     public int maxDiamonds;
     /** False when the render type has no texture (LIGHTNING): the streak shell then draws its lines in alpha. */
@@ -46,6 +48,7 @@ public final class PlumeShape {
         nz = 0;
         splashRadius = 0;
         brightness = 1;
+        power = 1;
         seed = 0;
         maxDiamonds = 0;
         textured = true;

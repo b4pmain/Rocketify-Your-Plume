@@ -132,6 +132,7 @@ public final class RocketifyPlumeRenderer {
         PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION);
         shape.seed = pos.hashCode();
         shape.brightness = cluster.drawnBrightness;
+        shape.power = cluster.power;
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
         applyBend(shape);
 

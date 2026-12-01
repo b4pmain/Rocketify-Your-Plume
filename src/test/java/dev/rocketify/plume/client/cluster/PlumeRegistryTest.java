@@ -210,12 +210,12 @@ class PlumeRegistryTest {
     }
 
     @Test
-    void styleTieGoesToLeader() {
+    void highestPriorityWinsOverLeader() {
         PlumeRegistry registry = registry();
-        // Keys 4, 3, 2, 1: the leader (key 1) is the fourth source, styled RCS; two RCS against two PLASMA.
+        // Keys 4, 3, 2, 1: the leader (key 1) is RCS, but PLASMA has higher merge priority.
         FakeSource[] s = twoByTwo(registry, PlumeStyle.PLASMA, PlumeStyle.PLASMA, PlumeStyle.RCS, PlumeStyle.RCS);
         registry.tick(1);
-        assertEquals(PlumeStyle.RCS, registry.clusterFor(s[0]).style);
+        assertEquals(PlumeStyle.PLASMA, registry.clusterFor(s[0]).style);
     }
 
     @Test
@@ -657,9 +657,28 @@ class PlumeRegistryTest {
         registry.tick(2);
         PlumeCluster c = registry.clusterFor(s[0]);
         assertEquals(4, c.count);
-        double expected = 1 / Math.pow(4, 0.25);
+        double expected = 1 / Math.pow(4, 0.75);
         assertEquals(expected, bendMagnitude(c), 1e-9);
         assertEquals(-expected, c.bendTx, 1e-9);
+    }
+
+    @Test
+    void mergeUsesStylePriorityOrder() {
+        PlumeRegistry registry = registry();
+        FakeSource a = new FakeSource(FakeFrame.IDENTITY, 1, 0, 0, PlumeStyle.TRADITIONAL);
+        FakeSource b = new FakeSource(FakeFrame.IDENTITY, 2, 0.5, 0, PlumeStyle.TRADITIONAL);
+        FakeSource c = new FakeSource(FakeFrame.IDENTITY, 3, 0, 0.5, PlumeStyle.METHALOX);
+        registry.add(a);
+        registry.add(b);
+        registry.add(c);
+        registry.tick(1);
+        assertEquals(PlumeStyle.METHALOX, registry.clusterFor(a).style, "Methalox outranks Traditional");
+        b.style = PlumeStyle.SOLID;
+        registry.tick(2);
+        assertEquals(PlumeStyle.SOLID, registry.clusterFor(a).style, "Solid outranks Methalox");
+        a.style = PlumeStyle.PLASMA;
+        registry.tick(3);
+        assertEquals(PlumeStyle.PLASMA, registry.clusterFor(a).style, "Plasma outranks Solid");
     }
 
     @Test

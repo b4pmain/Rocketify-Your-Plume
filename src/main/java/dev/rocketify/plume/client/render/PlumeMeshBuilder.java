@@ -56,12 +56,16 @@ public final class PlumeMeshBuilder {
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
     private static final float JITTER = 0.20f;
-    /** Tail jitter frames per second: a new frame every 2 game ticks. */
+    /** Tail jitter frames per second: a new frame every 2 game ticks (faster on raging styles). */
     private static final double JITTER_RATE = 10;
+    private static final double RAGING_JITTER_RATE = 18;
     /** Weight of the fine (per ring, per column) hash; the coarse (2x2 cell) hash gets the rest. */
     private static final float JITTER_FINE = 0.6f;
     /** Tail alpha is multiplied by noise in [TAIL_ALPHA_MIN, 1], ramped in over the tail. */
     private static final float TAIL_ALPHA_MIN = 0.4f;
+    /** Fiery collision splash flame-tongue radial turbulence and billow lift. */
+    private static final float SPLASH_TONGUE_JITTER = 0.35f;
+    private static final float SPLASH_BILLOW_LIFT = 0.45f;
     private static final float FRINGE_BLEND = 0.3f;
     /** Splash alpha at radii {0, r_cut, 0.6·S, S}, before the per-style scale. */
     private static final float[] SPLASH_ALPHA = {0.9f, 0.9f, 0.5f, 0f};
@@ -185,12 +189,12 @@ public final class PlumeMeshBuilder {
         cut = cutLength;
         diamondCount = style.diamonds()
                 ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
-                        diamondT, diamondHalfT, diamondRadius, diamondAlpha)
+                        style.diamondZoneEnd(), diamondT, diamondHalfT, diamondRadius, diamondAlpha)
                 : 0;
         pinchCount = style.profile() == ProfileKind.DIAMOND_WAIST ? diamondCount : 0;
         flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
         scroll = frac(flow); // the texture repeats, so only the fraction matters
-        jitterFrame = (int) Math.floor(timeSeconds * JITTER_RATE);
+        jitterFrame = (int) Math.floor(timeSeconds * (style.powerFlutter() ? RAGING_JITTER_RATE : JITTER_RATE));
         setUpBend(s);
         return true;
     }
@@ -287,27 +291,50 @@ public final class PlumeMeshBuilder {
     /** Vertex at ring {@code k}, column {@code j}, of the quad in column {@code quad} (which sets its scroll). */
     private void ringVertex(int k, int j, int quad, int segments, float[] cos, float[] sin) {
         int column = j % segments; // the seam column shares hashes and tints with column 0
+        StyleParams style = shape.style;
         float r = ringRadius[k];
         float t = ringT[k];
         float alpha = ringAlpha[k];
-        if (t > TAIL_START) {
-            // Ramp the chaos in over the tail so the shell has no kink at t = 0.7.
-            float ramp = Math.min(1f, (t - TAIL_START) / (1f - TAIL_START));
+        float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
+                ? (float) style.diamondZoneEnd()
+                : TAIL_START;
+        float powerClamped = Math.max(0f, Math.min(1f, shape.power));
+        float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
+        float whipX = 0f, whipZ = 0f;
+        if (t > chaosStart) {
+            // Ramp the chaos in smoothly from chaosStart to the tip.
+            float ramp = Math.min(1f, (t - chaosStart) / Math.max(1e-4f, 1f - chaosStart));
             float fine = unitHash(shape.seed, jitterKey + k, column, jitterFrame);
             float coarse = unitHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1, jitterFrame);
             float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
-            r *= 1f + JITTER * ramp * (2f * h - 1f);
+            float jitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
+            r *= Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
             float noise = unitHash(~shape.seed, jitterKey + k, column, jitterFrame);
             alpha *= 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
+            if (style.powerFlutter()) {
+                // Violent lateral tip flutter scaled quadratically with power.
+                float whipMag = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * ramp * ramp;
+                whipX = whipMag * (2f * unitHash(shape.seed ^ 0x243F6A88, k, 1, jitterFrame) - 1f);
+                whipZ = whipMag * (2f * unitHash(shape.seed ^ 0x85A308D3, k, 2, jitterFrame) - 1f);
+            }
         }
         int argb = shellArgb;
+        if (style.axialGradient() && shellKind != SHELL_STREAK) {
+            int grad = axialGradientArgb(style, t);
+            argb = shellKind == SHELL_SHEATH ? lerpArgb(grad, style.sheathArgb(), 0.35f) : grad;
+        }
         if (shellKind == SHELL_STREAK) {
-            StyleParams style = shape.style;
             // Bucket along the flowing texture coordinate so each random streak travels at the mesh noise speed.
             int flowCell = (int) Math.floor(ringHalfD[k] - flow);
             float pick = unitHash(shape.seed, 0x57AE, column, flowCell);
             argb = pick < 1f / 3f ? style.streakArgbA()
                     : (pick < 2f / 3f ? style.streakArgbB() : style.streakArgbC());
+            if (style.tailStreakBoost() && t > 0.35f) {
+                // Exaggerate random streaks toward the tail end for chaotic flow.
+                float tailBoost = Math.min(1f, (t - 0.35f) / 0.65f);
+                alpha *= 1f + 0.9f * tailBoost;
+                r *= 1f + 0.14f * tailBoost;
+            }
             if (shape.textured) {
                 float pulse = unitHash(shape.seed ^ 0x3C6EF372, 0x57AE, column, flowCell);
                 alpha *= STREAK_INTENSITY_MIN + (1f - STREAK_INTENSITY_MIN) * pulse;
@@ -318,8 +345,8 @@ public final class PlumeMeshBuilder {
                         : LINE_GAP_ALPHA;
             }
         }
-        float x = r * cos[j];
-        float z = r * sin[j];
+        float x = r * cos[j] + whipX;
+        float z = r * sin[j] + whipZ;
         if (bending) {
             // Branch rather than add a zero offset, so an unbent mesh keeps its exact floats (including -0.0).
             x += ringOx[k];
@@ -425,27 +452,65 @@ public final class PlumeMeshBuilder {
         int segments = lod.segments;
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
+        int hotCoreArgb = shape.style.diamondArgb() != 0 ? lerpArgb(argb, shape.style.diamondArgb(), 0.45f) : argb;
+        int outerFireArgb = shape.style.fringeArgb() != 0 ? lerpArgb(argb, shape.style.fringeArgb(), 0.4f) : argb;
         for (int band = 0; band < SPLASH_ALPHA.length - 1; band++) {
             float r0 = splashRadii[band];
             float r1 = splashRadii[band + 1];
-            int argb0 = withAlpha(argb, SPLASH_ALPHA[band] * alphaScale);
-            int argb1 = withAlpha(argb, SPLASH_ALPHA[band + 1] * alphaScale);
+            int c0 = band == 0 ? hotCoreArgb : (band == 1 ? argb : outerFireArgb);
+            int c1 = band == 0 ? argb : outerFireArgb;
+            int argb0 = withAlpha(c0, SPLASH_ALPHA[band] * alphaScale);
+            int argb1 = withAlpha(c1, SPLASH_ALPHA[band + 1] * alphaScale);
             for (int j = 0; j < segments; j++) {
-                splashVertex(r0, j, segments, argb0, cos, sin, ax, ay, az, bx, by, bz);
-                splashVertex(r0, j + 1, segments, argb0, cos, sin, ax, ay, az, bx, by, bz);
-                splashVertex(r1, j + 1, segments, argb1, cos, sin, ax, ay, az, bx, by, bz);
-                splashVertex(r1, j, segments, argb1, cos, sin, ax, ay, az, bx, by, bz);
+                splashVertex(band, r0, j, segments, argb0, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex(band, r0, j + 1, segments, argb0, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex(band + 1, r1, j + 1, segments, argb1, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex(band + 1, r1, j, segments, argb1, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
             }
         }
         return (SPLASH_ALPHA.length - 1) * segments * 4;
     }
 
-    private void splashVertex(float r, int j, int segments, int argb, float[] cos, float[] sin,
-                              double ax, double ay, double az, double bx, double by, double bz) {
-        double c = r * cos[j];
-        double s = r * sin[j];
-        sink.vertex((float) (c * ax + s * bx), (float) (-cut + c * ay + s * by), (float) (c * az + s * bz),
-                argb, FLOW_U0 + U_SPAN * j / segments, r / 2 - scroll);
+    private void splashVertex(int band, float r, int j, int segments, int argb, float[] cos, float[] sin,
+                              double ax, double ay, double az, double bx, double by, double bz,
+                              double nx, double ny, double nz) {
+        int col = j % segments;
+        float radius = r;
+        double lift = 0;
+        if (band >= 1 && radius > 0) {
+            // Animated chaotic flame tongues around the splash perimeter and billowing lift off the surface.
+            float tongue = unitHash(shape.seed ^ 0x6A09E667, band, col, jitterFrame);
+            float tongueScale = band == 1 ? 0.5f : 1f;
+            radius *= 1f + SPLASH_TONGUE_JITTER * tongueScale * (2f * tongue - 1f);
+            float billow = unitHash(shape.seed ^ 0xBB67AE85, band, col, jitterFrame);
+            float liftWeight = band == 1 ? 1f : (band == 2 ? 0.65f : 0.15f);
+            lift = shape.baseRadius * SPLASH_BILLOW_LIFT * liftWeight * (0.35 + 0.65 * billow);
+        }
+        double c = radius * cos[j];
+        double s = radius * sin[j];
+        sink.vertex(
+                (float) (c * ax + s * bx + lift * nx),
+                (float) (-cut + c * ay + s * by + lift * ny),
+                (float) (c * az + s * bz + lift * nz),
+                argb, FLOW_U0 + U_SPAN * j / segments, radius / 2 - scroll);
+    }
+
+    /**
+     * Raptor 3 style axial colour gradient: sky blue near the nozzle (0..1/6), Plasma purple across the mid-section
+     * (1/6..3/6), fading into purple + orange over the back half (3/6..1).
+     */
+    private static int axialGradientArgb(StyleParams style, float t) {
+        float tc = Math.max(0f, Math.min(1f, t));
+        if (tc < 1f / 6f) {
+            return style.nozzleArgb();
+        }
+        if (tc < 2f / 6f) {
+            return lerpArgb(style.nozzleArgb(), style.midArgb(), (tc - 1f / 6f) * 6f);
+        }
+        if (tc < 3f / 6f) {
+            return style.midArgb();
+        }
+        return lerpArgb(style.midArgb(), style.tailArgb(), (tc - 3f / 6f) * 2f);
     }
 
     /** Body radius at distance {@code d} from the nozzle: profile, diamond pinch and hit flare. */

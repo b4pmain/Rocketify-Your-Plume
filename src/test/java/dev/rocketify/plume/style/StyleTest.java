@@ -12,16 +12,18 @@ import org.junit.jupiter.api.Test;
 class StyleTest {
     @Test
     void enumOrderIsPinned() {
-        // The stream codec sends ordinals and the picker lays out styles in this order.
+        // Enum ordinals are persisted in NBT (existing styles keep their ids; new styles are appended).
         assertArrayEquals(new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.TRADITIONAL, PlumeStyle.RCS,
-                PlumeStyle.ION, PlumeStyle.VENT, PlumeStyle.NONE}, PlumeStyle.values());
-        assertEquals("PLASMA,TRADITIONAL,RCS,ION,VENT,NONE", String.join(",",
-                java.util.Arrays.stream(PlumeStyle.values()).map(Enum::name).toList()));
+                PlumeStyle.ION, PlumeStyle.VENT, PlumeStyle.NONE, PlumeStyle.METHALOX, PlumeStyle.SOLID},
+                PlumeStyle.values());
+        assertArrayEquals(new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.METHALOX, PlumeStyle.TRADITIONAL,
+                PlumeStyle.SOLID, PlumeStyle.RCS, PlumeStyle.ION, PlumeStyle.VENT, PlumeStyle.NONE},
+                PlumeStyle.pickerOrder());
     }
 
     @Test
     void cycleForwardWraps() {
-        assertEquals(PlumeStyle.TRADITIONAL, PlumeStyle.PLASMA.next());
+        assertEquals(PlumeStyle.METHALOX, PlumeStyle.PLASMA.next());
         assertEquals(PlumeStyle.NONE, PlumeStyle.VENT.next());
     }
 
@@ -69,7 +71,7 @@ class StyleTest {
     @Test
     void defaultStyles() {
         assertEquals(PlumeStyle.ION, ThrusterKind.ION.defaultStyle());
-        assertEquals(PlumeStyle.TRADITIONAL, ThrusterKind.SOLID.defaultStyle());
+        assertEquals(PlumeStyle.SOLID, ThrusterKind.SOLID.defaultStyle());
         assertEquals(PlumeStyle.PLASMA, ThrusterKind.OTHER.defaultStyle());
     }
 
@@ -77,12 +79,16 @@ class StyleTest {
     void rcsIsHalfSize() {
         StyleParams p = StyleTable.of(PlumeStyle.RCS);
         assertTrue(p.widthMul() == 0.5f && p.lengthMul() == 0.5f);
+        assertTrue(p.bodyAlpha() <= 0.6f, "RCS opacity reduced by 1/3");
     }
 
     @Test
     void onlyDiamondStylesHaveDiamonds() {
         assertTrue(StyleTable.of(PlumeStyle.PLASMA).diamonds());
+        assertTrue(StyleTable.of(PlumeStyle.METHALOX).diamonds());
         assertTrue(StyleTable.of(PlumeStyle.TRADITIONAL).diamonds());
+        assertTrue(StyleTable.of(PlumeStyle.SOLID).diamonds());
+        assertEquals(0.375, StyleTable.of(PlumeStyle.SOLID).diamondZoneEnd(), 1e-9);
         assertTrue(StyleTable.of(PlumeStyle.RCS).diamonds());
         assertFalse(StyleTable.of(PlumeStyle.ION).diamonds());
         assertFalse(StyleTable.of(PlumeStyle.VENT).diamonds());
@@ -116,12 +122,15 @@ class StyleTest {
     @Test
     void streakFlags() {
         assertTrue(StyleTable.of(PlumeStyle.PLASMA).streaks());
+        assertTrue(StyleTable.of(PlumeStyle.METHALOX).streaks());
         assertTrue(StyleTable.of(PlumeStyle.TRADITIONAL).streaks());
+        assertTrue(StyleTable.of(PlumeStyle.SOLID).streaks());
         assertFalse(StyleTable.of(PlumeStyle.VENT).streaks());
         assertFalse(StyleTable.of(PlumeStyle.RCS).streaks());
         assertFalse(StyleTable.of(PlumeStyle.ION).streaks());
         assertFalse(StyleTable.of(PlumeStyle.NONE).streaks());
         StyleParams plasma = StyleTable.of(PlumeStyle.PLASMA);
+        StyleParams methalox = StyleTable.of(PlumeStyle.METHALOX);
         StyleParams trad = StyleTable.of(PlumeStyle.TRADITIONAL);
         assertEquals(0xFFFF9A3C, plasma.streakArgbA());
         assertEquals(0xFF55A8FF, plasma.streakArgbB());
@@ -129,6 +138,18 @@ class StyleTest {
         assertTrue(plasma.streakAlpha() > 0f && plasma.streakAlpha() < 0.5f, "Plasma streaks stay subtle");
         assertTrue(trad.streakAlpha() > plasma.streakAlpha() && trad.streakAlpha() >= 0.75f,
                 "Traditional oxidizer streaks are more intense");
+        assertTrue(methalox.axialGradient(), "Methalox has Raptor 3 axial gradient");
+        assertFalse(plasma.axialGradient(), "Plasma keeps classic v0.4.0 look");
+    }
+
+    @Test
+    void mergePriorityOrder() {
+        PlumeStyle[] expected = {PlumeStyle.PLASMA, PlumeStyle.SOLID, PlumeStyle.METHALOX,
+                PlumeStyle.TRADITIONAL, PlumeStyle.VENT, PlumeStyle.RCS, PlumeStyle.ION, PlumeStyle.NONE};
+        for (int i = 0; i + 1 < expected.length; i++) {
+            assertTrue(expected[i].mergePriority() < expected[i + 1].mergePriority(),
+                    expected[i] + " should outrank " + expected[i + 1]);
+        }
     }
 
     @Test
@@ -136,8 +157,8 @@ class StyleTest {
         assertEquals(PlumeStyle.NONE, PlumeStyle.cycle(PlumeStyle.PLASMA, -1));
         assertEquals(PlumeStyle.PLASMA, PlumeStyle.cycle(PlumeStyle.NONE, 1));
         assertEquals(PlumeStyle.VENT, PlumeStyle.cycle(PlumeStyle.RCS, 2));
-        assertEquals(PlumeStyle.PLASMA, PlumeStyle.cycle(PlumeStyle.PLASMA, 12));
-        assertEquals(PlumeStyle.NONE, PlumeStyle.cycle(PlumeStyle.PLASMA, -13));
+        assertEquals(PlumeStyle.PLASMA, PlumeStyle.cycle(PlumeStyle.PLASMA, 16));
+        assertEquals(PlumeStyle.NONE, PlumeStyle.cycle(PlumeStyle.PLASMA, -17));
     }
 
     @Test

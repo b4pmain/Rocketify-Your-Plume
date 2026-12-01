@@ -338,7 +338,7 @@ public final class PlumeRegistry {
             }
             c.fade /= count;
             c.power = (float) (powerSum[ci] / count);
-            c.style = mostCommonStyle(ci, c.leader.style());
+            c.style = highestPriorityStyle(ci, c.leader.style());
             computeBendTarget(c);
         }
 
@@ -408,14 +408,17 @@ public final class PlumeRegistry {
         return length > 0 ? Math.min(length, PlumeMath.HARD_MAX_LENGTH) : 0;
     }
 
-    private PlumeStyle mostCommonStyle(int ci, PlumeStyle leaderStyle) {
+    private PlumeStyle highestPriorityStyle(int ci, PlumeStyle leaderStyle) {
         int base = ci * STYLES.length;
-        int best = styleCounts[base + leaderStyle.ordinal()];
         PlumeStyle bestStyle = leaderStyle;
+        int bestPriority = leaderStyle.mergePriority();
         for (int s = 0; s < STYLES.length; s++) {
-            if (styleCounts[base + s] > best) {
-                best = styleCounts[base + s];
-                bestStyle = STYLES[s];
+            if (styleCounts[base + s] > 0) {
+                int prio = STYLES[s].mergePriority();
+                if (prio < bestPriority) {
+                    bestPriority = prio;
+                    bestStyle = STYLES[s];
+                }
             }
         }
         return bestStyle;

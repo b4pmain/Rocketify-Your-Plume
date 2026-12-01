@@ -24,5 +24,13 @@ public record StyleParams(
         int streakArgbA,
         int streakArgbB,
         int streakArgbC,
-        float streakAlpha) {
+        float streakAlpha,
+        double diamondZoneEnd,
+        float tailChaos,
+        boolean powerFlutter,
+        boolean tailStreakBoost,
+        boolean axialGradient,
+        int nozzleArgb,
+        int midArgb,
+        int tailArgb) {
 }

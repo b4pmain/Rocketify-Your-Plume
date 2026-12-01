@@ -2,12 +2,14 @@
   "item.rocketify_plume.rocketify_plume": "Rocketify Plume",
   "item.rocketify_plume.rocketify_plume.tooltip": "Alt + scroll to choose a style; right-click a thruster to apply",
   "rocketify_plume.style.plasma": "Plasma",
+  "rocketify_plume.style.methalox": "Methalox",
   "rocketify_plume.style.traditional": "Traditional",
+  "rocketify_plume.style.solid": "Solid",
   "rocketify_plume.style.rcs": "RCS",
   "rocketify_plume.style.ion": "Ion",
   "rocketify_plume.style.vent": "Vent",
   "rocketify_plume.style.none": "None",
-  "rocketify_plume.message.style": "Plume style: %s",
+  "rocketify_plume.message.style": "Applied: %s",
   "rocketify_plume.message.override_off": "Rocketify override is off",
   "itemGroup.rocketify_plume.main": "Rocketify Plume"
 }

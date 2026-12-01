@@ -109,7 +109,7 @@ class PlumeMathTest {
     }
 
     @Test void bendStrengthClusterScale() {
-        assertEquals(1 / Math.pow(4, 0.25), PlumeMath.bendStrength(45, 4), 1e-9);
+        assertEquals(1 / Math.pow(4, 0.75), PlumeMath.bendStrength(45, 4), 1e-9);
         assertEquals(1, PlumeMath.bendStrength(45, 0.5), 1e-9);
     }
 

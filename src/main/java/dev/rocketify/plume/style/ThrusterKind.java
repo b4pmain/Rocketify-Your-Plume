@@ -7,7 +7,7 @@ public enum ThrusterKind {
     public PlumeStyle defaultStyle() {
         return switch (this) {
             case ION -> PlumeStyle.ION;
-            case SOLID -> PlumeStyle.TRADITIONAL;
+            case SOLID -> PlumeStyle.SOLID;
             case OTHER -> PlumeStyle.PLASMA;
         };
     }

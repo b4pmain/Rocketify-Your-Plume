@@ -129,9 +129,18 @@ public final class PlumeMath {
      */
     public static int diamondCells(double length, double baseRadius, double cut, int maxDiamonds,
                                    double[] outCenterT, double[] outHalfLengthT, double[] outRadius, double[] outAlpha) {
+        return diamondCells(length, baseRadius, cut, maxDiamonds, DIAMOND_ZONE_END,
+                outCenterT, outHalfLengthT, outRadius, outAlpha);
+    }
+
+    /** Overload with a custom shock-diamond zone fraction {@code zoneEnd} (e.g. {@code 0.375} for Solid). */
+    public static int diamondCells(double length, double baseRadius, double cut, int maxDiamonds, double zoneEnd,
+                                   double[] outCenterT, double[] outHalfLengthT, double[] outRadius, double[] outAlpha) {
         int limit = Math.min(maxDiamonds, Math.min(Math.min(outCenterT.length, outHalfLengthT.length),
                 Math.min(outRadius.length, outAlpha.length)));
-        double end = Math.min(cut, length * DIAMOND_ZONE_END);
+        double clampedZone = clamp(zoneEnd, 0, 1);
+        double end = Math.min(cut, length * clampedZone);
+        double fadeStart = Math.min(DIAMOND_FADE_START, clampedZone * 0.4);
         double s = 0;
         int count = 0;
         while (count < limit) {
@@ -141,7 +150,7 @@ public final class PlumeMath {
             }
             double centre = s + 0.75 * cell;
             double centreT = centre / length;
-            double zoneFade = 1.0 - smoothstep(DIAMOND_FADE_START, DIAMOND_ZONE_END, centreT);
+            double zoneFade = 1.0 - smoothstep(fadeStart, clampedZone, centreT);
             outCenterT[count] = centreT;
             outHalfLengthT[count] = cell / 4 / length;
             outRadius[count] = 0.75 * baseRadius * diamondProfile(centreT);
@@ -166,14 +175,14 @@ public final class PlumeMath {
 
     /**
      * Bend strength in [0,1] for a sideways speed: smoothstep over [{@link #BEND_SPEED_MIN},
-     * {@link #BEND_SPEED_MAX}], divided by the fourth root of the cluster size (floored at 1 engine-equivalent)
-     * so larger clusters feel heavier without becoming rigid. NaN gives 0.
+     * {@link #BEND_SPEED_MAX}], divided by {@code engineEquivalent^0.75} (floored at 1) so larger/merged clusters
+     * resist sideways bending significantly more than single engines. NaN gives 0.
      */
     public static double bendStrength(double perpSpeed, double engineEquivalent) {
         if (Double.isNaN(perpSpeed) || Double.isNaN(engineEquivalent)) {
             return 0;
         }
-        return smoothstep(BEND_SPEED_MIN, BEND_SPEED_MAX, perpSpeed) / Math.pow(Math.max(1, engineEquivalent), 0.25);
+        return smoothstep(BEND_SPEED_MIN, BEND_SPEED_MAX, perpSpeed) / Math.pow(Math.max(1, engineEquivalent), 0.75);
     }
 
     /**

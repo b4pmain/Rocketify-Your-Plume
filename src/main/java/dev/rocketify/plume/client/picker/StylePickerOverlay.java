@@ -10,9 +10,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
@@ -25,7 +27,7 @@ public final class StylePickerOverlay {
     public static final ResourceLocation LAYER_ID = ResourceLocation.fromNamespaceAndPath(RocketifyPlume.MOD_ID,
             "style_picker");
 
-    private static final PlumeStyle[] STYLES = PlumeStyle.values();
+    private static final PlumeStyle[] STYLES = PlumeStyle.pickerOrder();
     private static final int N = STYLES.length;
     private static final int GAP = 10;
     private static final int PAD = 3;
@@ -98,6 +100,8 @@ public final class StylePickerOverlay {
         PlumeStyle next = PlumeStyle.cycle(currentStyle(player.getMainHandItem()), steps);
         pending = next;
         pendingSetMs = Util.getMillis();
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                SoundEvents.UI_BUTTON_CLICK.value(), 0.95f + 0.04f * next.pickerIndex(), 0.35f));
         StylePickerNet.sendSelectStyle(next);
     }
 
@@ -111,7 +115,7 @@ public final class StylePickerOverlay {
             return;
         }
         Font font = mc.font;
-        int sel = currentStyle(player.getMainHandItem()).ordinal();
+        int sel = currentStyle(player.getMainHandItem()).pickerIndex();
         int cx = g.guiWidth() / 2;
         int h = g.guiHeight();
 
