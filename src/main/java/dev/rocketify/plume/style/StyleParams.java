@@ -32,5 +32,6 @@ public record StyleParams(
         boolean axialGradient,
         int nozzleArgb,
         int midArgb,
-        int tailArgb) {
+        int tailArgb,
+        float tipAlphaScale) {
 }

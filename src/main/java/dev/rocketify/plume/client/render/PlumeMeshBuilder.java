@@ -55,6 +55,8 @@ public final class PlumeMeshBuilder {
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
+    /** Flutter start fraction for raging liquid plumes (Methalox and Traditional): 5/8 of the plume length. */
+    private static final float RAGING_FLUTTER_START = 0.625f;
     private static final float JITTER = 0.20f;
     /** Tail jitter frames per second: a new frame every 2 game ticks (faster on raging styles). */
     private static final double JITTER_RATE = 10;
@@ -264,7 +266,8 @@ public final class PlumeMeshBuilder {
             ringT[k] = t;
             ringRadius[k] = (float) (radiusMul * bodyRadius(d));
             ringHalfD[k] = (float) (d / 2);
-            ringAlpha[k] = alpha * tailFade(t);
+            float axialAlpha = 1f + (shape.style.tipAlphaScale() - 1f) * t;
+            ringAlpha[k] = alpha * axialAlpha * tailFade(t);
             if (bending) {
                 double offset = bendOffset(d / shape.length);
                 ringOx[k] = (float) (offset * bendDirX);
@@ -297,7 +300,7 @@ public final class PlumeMeshBuilder {
         float alpha = ringAlpha[k];
         float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
                 ? (float) style.diamondZoneEnd()
-                : TAIL_START;
+                : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START);
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
         float whipX = 0f, whipZ = 0f;
@@ -496,21 +499,21 @@ public final class PlumeMeshBuilder {
     }
 
     /**
-     * Raptor 3 style axial colour gradient: sky blue near the nozzle (0..1/6), Plasma purple across the mid-section
-     * (1/6..3/6), fading into purple + orange over the back half (3/6..1).
+     * Raptor 3 style axial colour gradient: deeper blue near the nozzle (0..1/8), transitioning into original
+     * Plasma purple (2/8..4/8), then blending into the Traditional orange + purple mix across 5/8..8/8.
      */
     private static int axialGradientArgb(StyleParams style, float t) {
         float tc = Math.max(0f, Math.min(1f, t));
-        if (tc < 1f / 6f) {
+        if (tc < 1f / 8f) {
             return style.nozzleArgb();
         }
-        if (tc < 2f / 6f) {
-            return lerpArgb(style.nozzleArgb(), style.midArgb(), (tc - 1f / 6f) * 6f);
+        if (tc < 2f / 8f) {
+            return lerpArgb(style.nozzleArgb(), style.midArgb(), (tc - 1f / 8f) * 8f);
         }
-        if (tc < 3f / 6f) {
+        if (tc < 4f / 8f) {
             return style.midArgb();
         }
-        return lerpArgb(style.midArgb(), style.tailArgb(), (tc - 3f / 6f) * 2f);
+        return lerpArgb(style.midArgb(), style.tailArgb(), (tc - 4f / 8f) * 2f);
     }
 
     /** Body radius at distance {@code d} from the nozzle: profile, diamond pinch and hit flare. */
