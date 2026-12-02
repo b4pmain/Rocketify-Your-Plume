@@ -184,9 +184,9 @@ class PlumeMeshBuilderTest {
 
     @Test
     void farHasNoSheathOrDiamonds() {
-        // FAR keeps the body and the streak shell (same LOD rules as the body); Ion has no streak shell.
+        // FAR keeps body, streak shell and persistent nozzle throat glow (Ion has neither streaks nor throat glow).
         Recorder r = record(shape(PlumeStyle.PLASMA, 20, 20), Lod.FAR, 0.4f);
-        assertEquals(2 * shellVertices(Lod.FAR), r.vertices.size());
+        assertEquals(2 * shellVertices(Lod.FAR) + 6 * Lod.FAR.segments * 4, r.vertices.size());
         assertEquals(shellVertices(Lod.FAR), record(shape(PlumeStyle.ION, 20, 20), Lod.FAR, 0.4f).vertices.size());
     }
 
@@ -196,7 +196,7 @@ class PlumeMeshBuilderTest {
         List<V> all = record(s, Lod.NEAR, 0.6f).vertices;
         int start = 3 * shellVertices(Lod.NEAR);
         List<V> diamonds = all.subList(start, start + builder.diamondVerticesWritten());
-        assertEquals(all.size() - start - 2 * Lod.NEAR.segments * 4, diamonds.size());
+        assertEquals(all.size() - start - 6 * Lod.NEAR.segments * 4, diamonds.size());
         assertTrue(diamonds.size() >= 64 * 3, "expected several diamonds, got " + diamonds.size() / 64);
         assertEquals(0, diamonds.size() % 64);
         int tips = 0;
@@ -274,7 +274,7 @@ class PlumeMeshBuilderTest {
         assertEquals(0.4, first.radial(), 1e-4);
         int splash = 3 * Lod.NEAR.segments * 4;
         int diamonds = builder.diamondVerticesWritten();
-        int nozzleGlow = 2 * Lod.NEAR.segments * 4;
+        int nozzleGlow = 6 * Lod.NEAR.segments * 4;
         assertTrue(diamonds > 0, "Plasma at NEAR draws diamonds");
         assertEquals(3 * shellVertices(Lod.NEAR) + diamonds + nozzleGlow + splash, all.size(),
                 "body + streak + sheath + diamonds + nozzleGlow + splash");

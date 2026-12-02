@@ -141,7 +141,7 @@ public final class PlumeMeshBuilder {
     public static int maxVertices(Lod lod, int maxDiamonds) {
         int shellQuads = (lod.rings - 1) * lod.segments;
         int diamonds = clamp(maxDiamonds, 0, MAX_DIAMONDS);
-        int nozzleGlow = 2 * lod.segments * 4;
+        int nozzleGlow = 6 * lod.segments * 4;
         return 3 * shellQuads * 4 + diamonds * 2 * DIAMOND_SEGMENTS * 4 + nozzleGlow
                 + (SPLASH_ALPHA.length - 1) * lod.segments * 4;
     }
@@ -162,9 +162,9 @@ public final class PlumeMeshBuilder {
                 diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
                 written += diamondVertices;
             }
-            if (style.diamonds()) {
-                written += nozzleGlow(lod);
-            }
+        }
+        if (style.diamonds()) {
+            written += nozzleGlow(lod);
         }
         written += splashIfHit(lod);
         end();
@@ -532,36 +532,42 @@ public final class PlumeMeshBuilder {
     }
 
     /**
-     * Bright white glowing flat cylinder right at the nozzle exit (directly centered on the throat): a short
-     * luminous rim plus a flat glowing exit disc.
+     * Intense white glowing flat cylinder right at the nozzle exit (persistent across all LODs): three stacked
+     * additive layers so the combustion throat blazes far brighter than the shock diamonds.
      */
     private int nozzleGlow(Lod lod) {
         int segments = lod.segments;
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
-        float r = shape.baseRadius * 0.85f;
         float yTop = -0.01f;
-        float yBot = -Math.min(cut, Math.max(0.08f, shape.baseRadius * 0.28f));
-        float alpha = Math.min(1f, shape.brightness * Math.max(0.75f, shape.style.bodyAlpha()));
-        int centerArgb = withAlpha(0xFFFFFFFF, alpha);
-        int edgeArgb = withAlpha(0xFFF5F8FF, alpha * 0.85f);
-        for (int j = 0; j < segments; j++) {
-            float x0 = r * cos[j];
-            float z0 = r * sin[j];
-            float x1 = r * cos[j + 1];
-            float z1 = r * sin[j + 1];
-            // Short glowing cylindrical wall right at the nozzle lip.
-            sink.vertex(x0, yTop, z0, edgeArgb, DIAMOND_U, DIAMOND_V);
-            sink.vertex(x1, yTop, z1, edgeArgb, DIAMOND_U, DIAMOND_V);
-            sink.vertex(x1, yBot, z1, edgeArgb, DIAMOND_U, DIAMOND_V);
-            sink.vertex(x0, yBot, z0, edgeArgb, DIAMOND_U, DIAMOND_V);
-            // Flat glowing white disc facing out of the nozzle.
-            sink.vertex(0f, yBot, 0f, centerArgb, DIAMOND_U, DIAMOND_V);
-            sink.vertex(0f, yBot, 0f, centerArgb, DIAMOND_U, DIAMOND_V);
-            sink.vertex(x1, yBot, z1, edgeArgb, DIAMOND_U, DIAMOND_V);
-            sink.vertex(x0, yBot, z0, edgeArgb, DIAMOND_U, DIAMOND_V);
+        float baseDepth = Math.min(cut, Math.max(0.10f, shape.baseRadius * 0.30f));
+        float alpha = Math.min(1f, shape.brightness);
+        int white = withAlpha(0xFFFFFFFF, alpha);
+        int outerRim = withAlpha(0xFFFFFFFF, alpha * 0.95f);
+        float[] radii = {shape.baseRadius * 0.90f, shape.baseRadius * 0.72f, shape.baseRadius * 0.52f};
+        float[] depths = {baseDepth, baseDepth * 0.85f, baseDepth * 0.65f};
+        for (int layer = 0; layer < radii.length; layer++) {
+            float r = radii[layer];
+            float yBot = -Math.min(cut, depths[layer]);
+            int edge = layer == 0 ? outerRim : white;
+            for (int j = 0; j < segments; j++) {
+                float x0 = r * cos[j];
+                float z0 = r * sin[j];
+                float x1 = r * cos[j + 1];
+                float z1 = r * sin[j + 1];
+                // Short glowing cylindrical wall right at the nozzle lip.
+                sink.vertex(x0, yTop, z0, edge, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x1, yTop, z1, edge, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x1, yBot, z1, edge, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x0, yBot, z0, edge, DIAMOND_U, DIAMOND_V);
+                // Flat glowing white disc facing out of the nozzle.
+                sink.vertex(0f, yBot, 0f, white, DIAMOND_U, DIAMOND_V);
+                sink.vertex(0f, yBot, 0f, white, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x1, yBot, z1, edge, DIAMOND_U, DIAMOND_V);
+                sink.vertex(x0, yBot, z0, edge, DIAMOND_U, DIAMOND_V);
+            }
         }
-        return 2 * segments * 4;
+        return 6 * segments * 4;
     }
 
     /** Body radius at distance {@code d} from the nozzle: profile, diamond pinch, altitude bell expansion and hit flare. */
