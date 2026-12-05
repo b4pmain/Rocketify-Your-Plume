@@ -11,55 +11,77 @@ CPS draws thruster exhaust as a particle trail and as a 3D mesh with its own sha
 - Thrusters that point the same way and sit close together merge into one wider, longer plume (engine clustering). This also works between different ships (sublevels).
 - A plume stops where it hits a block, or another ship, and spreads into a flat splash on that surface (collision and splash).
 - Plumes fade out when a thruster shuts down, and length and brightness ease to new values instead of blinking.
-- Shock cells (a dark cell, then a bright diamond) are drawn on the Plasma, Traditional and RCS styles.
-- Plasma, Traditional and Vent plumes carry streaks along the outer shell: Plasma orange and purple, Traditional orange with blue/purple, Vent white. Ion has none. There is no inner core.
-- The tail of a plume bends away from sideways motion (see Plume bend).
+- Shock cells (a dark cell, then a bright diamond) are drawn on the Plasma, Methalox, Traditional, Solid and RCS styles.
+- Plasma, Methalox, Traditional and Solid plumes carry random flowing streaks just outside the body, moving at the same speed as the plume texture. Ion, Vent and RCS have none. There is no inner core.
+- Styles with shock diamonds have a bright white glow at the nozzle throat, drawn at every level of detail.
+- Methalox, Traditional and Solid have a raging tail: from 5/8 of the length the tip flutters sideways, harder at higher thrust.
+- Where a plume hits a surface, the splash has animated flame tongues around its edge and billows up off the surface.
+- The plume bends away from sideways motion (see Plume bend).
+- At high altitude the plume widens like an engine in thin air, and the shock diamonds fade out (see Altitude expansion).
 - Under a shaderpack, plumes are drawn after the deferred sky pass, and an optional depth pass stops deferred packs (for example Solas) from painting the sky over the plume.
 - Optionally, NewtonThree's push cone can follow the plume size (see NewtonThree integration).
 
 ## Plume styles and the item
 
-There are five styles:
+There are eight choices, listed in picker order:
 
 | Style | Look | Diamonds |
 | --- | --- | --- |
-| Plasma | Blue-purple, with orange and purple streaks | Yes |
-| Traditional | Orange-dominated, with orange and blue/purple streaks | Yes |
-| RCS | White, crisp, small (half width and length) | Yes |
+| Plasma | Blue-purple, with subtle orange, blue and purple streaks | Yes |
+| Methalox | Raptor-like: deep blue at the nozzle, purple in the middle, orange and purple toward the tip. Strong tail streaks and a raging, fluttering tail | Yes |
+| Traditional | Orange fire with intense blue/purple oxidiser streaks and a raging, fluttering tail | Yes |
+| Solid | Solid-rocket booster: diamonds only in the first 3/8, then a chaotic, fiery, fluttering tail | Yes |
+| RCS | White, crisp, small (half width and length). Fades evenly to about two thirds of its opacity at the tip, and reacts 3x faster than main engines | Yes |
 | Ion | Bluish-white, faint, fans outward, no streaks | No |
-| Vent | Cloudy white with white streaks, billows and expands | No |
+| Vent | Cloudy white, billows and expands, no streaks | No |
 | None | Hides the plume entirely | No |
 
 Plumes expand about 1.4x over their length, the texture flows much faster than in 0.1.0, and the tail is chaotic rather than a smooth cone.
 
 Shock cells: each diamond is preceded by a dark cell, and is three quarters of the local plume diameter wide. Cells grow about 8% each and get fainter, and the plume edge pinches by 12% at each diamond. The `maxDiamonds` key limits how many are drawn.
 
-None is also useful on a thruster you do not want a plume on. A thruster that has never been set gets a default by type: ion and ion vector thrusters use Ion, solid fuel thrusters use Traditional, and everything else uses Plasma.
+None is also useful on a thruster you do not want a plume on. A thruster that has never been set gets a default by type: ion and ion vector thrusters use Ion, solid fuel thrusters use Solid, and everything else uses Plasma.
+
+When thrusters with different styles merge into one cluster plume, the style highest in this list wins: Plasma, Solid, Methalox, Traditional, Vent, RCS, Ion, None. Before 0.5.0 the most common style won.
+
+Styles are saved on the thruster by their position in an internal list, and new styles are added at the end of it, so thrusters set in older versions keep their style.
 
 To change the style, use the "Rocketify Plume" item (`rocketify_plume:rocketify_plume`). It has its own icon.
 
 - Hold the item in your main hand and Alt + scroll to pick a style. The hotbar does not move.
-- A coloured label above the hotbar shows the current selection. While you hold Alt it shows the full strip: Plasma, Traditional, RCS, Ion, Vent, None.
+- A coloured label above the hotbar shows the current selection. While you hold Alt it shows the full strip: Plasma, Methalox, Traditional, Solid, RCS, Ion, Vent, None.
+- Each scroll step plays a soft click whose pitch rises along the strip.
 - Right-click a CPS thruster to apply the selected style. Right-click no longer cycles. On a multiblock thruster the click applies to its controller.
-- The new style appears in the action bar. The item only works while `overrideCpsPlumes` is on. The style is saved with the thruster and synced to clients.
+- Applying plays a chime at the thruster, and the action bar shows "Applied: <style>". The item only works while `overrideCpsPlumes` is on. The style is saved with the thruster and synced to clients.
 
 Limits:
 - The selection cannot be changed with the tool in the off hand. Right-click from the off hand applies the style stored on that off-hand stack, which is usually Plasma.
-- On a server without 0.3.0, the picker does not change the selection, and right-click keeps the server's old cycling behaviour.
-- 0.3.0 adds a new synced data component, so a 0.2 client probably cannot join a 0.3.0 server. Update clients with the server.
+- On a server older than 0.3.0, the picker does not change the selection, and right-click keeps the server's old cycling behaviour.
+- 0.3.0 added a synced data component, so a 0.2 client probably cannot join a newer server. Update clients with the server.
+- Methalox and Solid were added in 0.5.0. Use the same version on the server and on every client.
 
 ## Plume bend
 
-When a thruster moves sideways, the tail of its plume bends away from the motion, like exhaust in a crosswind. Tumbling bends it too.
+When a thruster moves sideways, its plume bends away from the motion, like exhaust in a crosswind. Tumbling bends it too.
 
-- Bending starts at 30 m/s of sideways speed and is full at 100 m/s (smoothstep). This band is fixed and not configurable.
-- Merged plumes bend at 1/sqrt(n) of a single engine's strength, where n is the number of engines.
-- Only the tail bends: from after the last shock diamond, and no earlier than 70% of the length. The diamonds stay straight.
+- Bending starts at 8 m/s of sideways speed and is full at 45 m/s (smoothstep). This band is fixed and not configurable.
+- Merged plumes bend less: their strength is divided by n^0.75, where n is the number of engine-equivalents (a 2x2 counts as 4, a 3x3 as 9).
+- The first quarter of the plume stays straight and the remaining three quarters curve. Shock diamonds in the curved part follow the bent centreline.
 - At full strength the tip points up to `bendMaxAngleDeg` off the thrust axis.
-- The bend eases in and out over about 0.25 s.
+- The bend eases in and out over about 0.25 s (RCS: 3x faster).
 - A plume that is hitting something stays straight, so the splash stays where the collision ray hit.
 - Flying straight along the thrust axis never bends the plume.
 - Set `plumeBend` to false to turn it off.
+
+## Altitude expansion
+
+As a plume climbs, the air thins and the exhaust spreads out, as on a real launch.
+
+- The plume's outward angle grows with world height: 0 degrees at `expansionMinY` (default 5000) and 45 degrees at `expansionMaxY` (default 85000). In between it grows linearly with height.
+- Along the plume the widening is slightly bell-shaped: it flares right from the nozzle and eases toward the tip.
+- Shock diamonds fade out as the plume expands, and are gone by about 70% of the way to full expansion.
+- The height used is the plume's world Y, so ships parked at normal build heights are unaffected with the defaults.
+- Set `plumeExpansion` to false to turn it off.
 
 ## Configuration
 
@@ -71,32 +93,37 @@ Server config: `rocketify_plume-server.toml`. Clients get these values at login,
 | `minPlumeLength` | 4.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 1. |
 | `singleEngineMaxLength` | 20.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one 1x1 engine. |
 | `multiblockMaxLength` | 40.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one multiblock engine (2x2 or 3x3) on its own. |
-| `clusterMaxLength` | 100.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's own maximum is ignored. |
+| `clusterMaxLength` | 200.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's own maximum is ignored. |
 
 No plume is ever longer than 200 blocks, whatever the config, style or cluster size. `maxPlumeLength` and `clusterLengthGain` were removed in 0.2.0; NeoForge drops old keys from existing config files when they are loaded, so set the new keys instead.
 
 Client config: `rocketify_plume-client.toml`.
 
+NeoForge does not rewrite values already in a config file, so a file made by an older version keeps its old defaults (for example `maxRenderDistance = 256`, `clusterRadius = 1.0`, `collisionRaysPerSecond = 5` or `8`, `splashMaxRadius = 12`). Delete the file, or edit the values by hand, to get the 0.6.6 defaults. The same applies to `clusterMaxLength` in the server file.
+
 | Key | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `renderMode` | BEACON | BEACON, EYES, LIGHTNING | Render type used for plume geometry. |
-| `maxRenderDistance` | 256 | 16 - 16384 | Maximum distance, in blocks, at which plumes are rendered. Applies only to CPS thruster renderers. Plumes still only exist where their chunk or sublevel is loaded, so the real limit is the server and client render range. |
+| `maxRenderDistance` | 16384 | 16 - 16384 | Maximum distance, in blocks, at which plumes are rendered. Applies only to CPS thruster renderers. Plumes still only exist where their chunk or sublevel is loaded, so the real limit is the server and client render range. |
 | `lodNear` | 48 | 8 - 512 | Level-of-detail near threshold, in blocks. Closer than this uses full detail. |
 | `lodFar` | 128 | 16 - 1024 | Level-of-detail far threshold, in blocks. Beyond this uses the lowest detail. |
 | `maxDiamonds` | 8 | 0 - 32 | Maximum number of shock diamonds drawn per plume. |
 | `brightness` | 1.0 | 0.0 - 4.0 | Global alpha/colour multiplier for plumes. |
-| `clusterRadius` | 1.0 | 0.25 - 8.0 | Merge radius as a multiplier on thruster width: nozzles within clusterRadius x width blocks of each other can merge into one cluster plume. |
+| `clusterRadius` | 1.4 | 0.25 - 8.0 | Merge radius as a multiplier on thruster width: nozzles within clusterRadius x width blocks of each other can merge into one cluster plume. |
 | `clusterMaxAngleDeg` | 10.0 | 0.0 - 90.0 | Maximum angle, in degrees, between thruster directions for them to cluster. Applies across ships too. |
 | `clusterWidthScale` | 1.0 | 0.1 - 4.0 | Scale applied to the width of a clustered plume. |
 | `clusterRebuildTicks` | 10 | 1 - 100 | How often, in ticks, clusters are rebuilt. |
-| `collisionRaysPerSecond` | 8 | 0 - 20 | Collision ray casts per second for each plume. Any whole rate works (8 casts at gaps of 2-3 ticks, not rounded to a divisor of 20). 0 disables plume collision. **Existing config files keep their old value (the old default was 5); edit it by hand to get 8.** |
+| `collisionRaysPerSecond` | 10 | 0 - 20 | Collision ray casts per second for each plume. Any whole rate works (10 casts at 2-tick gaps; other rates are not rounded to a divisor of 20). 0 disables plume collision. |
 | `maxRaysPerTick` | 256 | 5 - 4096 | Global budget of collision rays cast per tick across all plumes. Each collision refresh casts 5 rays, hence the minimum. Use `collisionRaysPerSecond = 0` to turn collision off. Collision against other ships needs at least 10; below that ship collision is effectively off. |
 | `splashSpread` | 0.35 | 0.0 - 2.0 | How strongly a plume spreads out when it hits a surface. |
-| `splashMaxRadius` | 12 | 0 - 64 | Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash. |
+| `splashMaxRadius` | 24 | 0 - 64 | Maximum radius, in blocks, of the splash where a plume hits a surface. 0 draws no splash. |
 | `depthPass` | true | | Under an Iris shaderpack only, write the plume's outer shell to the depth buffer so deferred packs (for example Solas) stop drawing sky over the plume. Has no effect without a shaderpack. |
 | `fadeTicks` | 10 | 0 - 40 | Ticks a plume takes to fade out after its thruster shuts down. 0 removes it at once. |
-| `plumeBend` | true | | Bend the tail of a plume away from sideways motion. |
-| `bendMaxAngleDeg` | 60.0 | 0.0 - 80.0 | Largest angle, in degrees, the tail of a plume can bend away from its axis. |
+| `plumeBend` | true | | Bend a plume away from sideways motion. |
+| `bendMaxAngleDeg` | 60.0 | 0.0 - 85.0 | Largest angle, in degrees, the tip of a plume can bend away from its axis. |
+| `plumeExpansion` | true | | Widen plumes with altitude and fade their shock diamonds (see Altitude expansion). |
+| `expansionMinY` | 5000.0 | -2048.0 - 1000000.0 | World Y where altitude expansion starts (0 degrees). |
+| `expansionMaxY` | 85000.0 | -2048.0 - 1000000.0 | World Y where altitude expansion is full (45 degrees). |
 
 If shaders show the plume wrongly, try another `renderMode`. Which one looks best under a given shaderpack has to be checked in game.
 
@@ -134,7 +161,7 @@ NewtonThree 0.2.0 (unreleased) also has a `debugCone` option (COMMON config, def
 ./gradlew build
 ```
 
-The jar is `build/libs/rocketify-plume-0.3.0.jar`. Java 21 is required.
+The jar is `build/libs/rocketify-plume-0.6.6.jar`. Java 21 is required.
 
 Iris and Sodium come from the Modrinth maven as compile-only dependencies; no third-party jars are kept in the repository. They are not on the dev-client runtime: running Iris and Sodium in the dev client crashes (Sodium classes are not found at runtime), so shader testing happens in the modpack instead.
 
@@ -144,15 +171,16 @@ Iris and Sodium come from the Modrinth maven as compile-only dependencies; no th
 - The depth pass does not reach `depthtex1`, and may leave a faint halo (see Depth pass).
 - `maxRenderDistance` cannot show plumes beyond the loaded chunk or sublevel range.
 - Collision results refresh a few times per second per plume (`collisionRaysPerSecond`, shared `maxRaysPerTick` budget), so a fast-moving plume can lag its surface by a few ticks.
-- Existing client configs keep `collisionRaysPerSecond = 5` until edited.
+- Existing config files keep the defaults of the version that created them (see Configuration).
+- The altitude-expansion, flutter, glow and splash changes from 0.3.5 to 0.6.6 have not been through a written release checklist; `docs/superpowers/release-checklist-0.3.0.md` is the latest one.
 - The NewtonThree cone ignores clustering and collision. It follows the single thruster only.
 - Thruster dyes, fluid tints and CPS particle types are ignored. Only the Rocketify style sets the colour.
-- The in-game checks under Iris with Solas and the frame-rate check with about 30 engines had not been done when this README was written. See `docs/superpowers/release-checklist-0.3.0.md`.
+- The in-game checks under Iris with Solas and the frame-rate check with about 30 engines are still open. See `docs/superpowers/release-checklist-0.3.0.md`.
 
 ## Licence and credits
 
 MIT licence. Author: itsRobby8158.
 
-Version 0.3.0 also includes fixes from another contributor (branch `agy-0.3.0`): plumes now draw after the deferred sky pass under shaders, and shock diamonds fade before the tail.
+Version 0.3.0 also includes fixes from another contributor (branch `agy-0.3.0`): plumes now draw after the deferred sky pass under shaders, and shock diamonds fade before the tail. Versions 0.3.5 to 0.6.6 were developed on `main`; see `docs/superpowers/changes-0.3.5-0.6.6.md`.
 
 Rocketify Plume builds on Create Propulsion: Simulated, Sable and Create, and is designed for use with Iris and Sodium. It is an independent mod and is not affiliated with them.
