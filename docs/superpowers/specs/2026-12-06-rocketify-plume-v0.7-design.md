@@ -93,20 +93,29 @@ Background: `docs/superpowers/optimization-plan.md` and `docs/superpowers/change
 
 ### 4.4 Level of detail by screen size (item 6)
 
-- **Selection.** Use the effective distance `d_eff = d × REF / max(REF_MIN, size)`, where `size = max(length, 4 × baseRadius)`, `REF = 20` (a single-engine plume) and `REF_MIN = 2`, then apply the existing `lodNear` and `lodFar`.
-  - So a 20-block plume behaves as today.
-  - A 100-block plume at 128 blocks counts as about 26 blocks and stays NEAR.
+- **Coarsen only.** The renderer computes the effective distance `d_eff = d × REF / max(REF_MIN, size)`, where `size = max(shape.length, 4 × baseRadius)`, `REF = 20` and `REF_MIN = 2`.
+  - The Lod is the coarser of the hysteresis pick on `d_eff` and the plain `forDistance(d)` of 0.6.6. So no plume ever gets more detail, or more vertices, than in 0.6.6.
   - A 4-block RCS plume at 40 blocks counts as 200 and goes FAR.
-- **Hysteresis.** Each cluster remembers its last Lod. Moving to a coarser Lod needs `d_eff` 10% past the threshold, and moving back to a finer one needs it 10% inside, so a plume near a threshold does not flicker.
+  - A 20-block plume behaves as today.
+  - Long plumes keep 0.6.6's distance choice.
+  - Ruling: the first draft let long plumes gain detail. The review showed that costs up to 18 times more vertices on big clusters, which breaks the "cheaper than 0.6.6" requirement, so size only ever lowers detail.
+- **Hysteresis, per boundary.** First swap the thresholds if they are reversed. Each boundary is then scaled by 1.1 when the previous Lod is on its finer side, and 0.9 otherwise. The previous Lod lives on `PlumeCluster`:
+  - it is cleared only by `resetDrawn`;
+  - it is carried across rebuilds by `inheritDrawnState`, like `drawnLength`;
+  - it is stored as a byte ordinal, so `client.cluster` does not depend on `client.render`.
 - **Purity.** The rule is a pure function in `Lod`, with tests.
 
 ### 4.5 Smooth flutter and splash (V-1)
 
-- **Value noise in time.** Every per-frame random value in the tail and splash is blended: `lerp(hash(..., f), hash(..., f + 1), smoothstep(frac))`, where `f = floor(time × rate)` and `frac` is the remainder. The blended values are:
+- **Value noise in time.** Every per-frame random value in the tail, the splash and the diamond flicker is blended with a variance-preserving blend: `0.5 + ((h0 − 0.5)(1 − s) + (h1 − 0.5)s) / sqrt((1 − s)² + s²)`, clamped to [0, 1).
+  - `h0 = hash(..., f)` and `h1 = hash(..., f + 1)`.
+  - `s = smoothstep(frac)`, where `f = floor(time × rate)` and `frac` is the remainder.
+  - A plain lerp would halve the spread mid-step and make the flutter pulse weaker. This blend keeps the spread steady. The blended values are:
   - the fine and coarse radius jitter;
   - the tail alpha noise;
   - the whip X and Z;
-  - the splash tongue and billow.
+  - the splash tongue and billow;
+  - the diamond flicker, at 20/s.
 - **Rates.** 24/s on raging styles (was 18) and 12/s on the others (was 10).
 - **Cost.** About twice the hashes in the tail rings only. With 4.1 that is still well under 0.6.6's per-vertex hashing.
 - **Collision cut ease.** It becomes time-based: `PlumeMath.ease(cutRendered, target, dt, CUT_TAU)`, with `CUT_TAU = 0.04` s (`/3` for RCS), which matches today's 0.35 per frame at 60 FPS. `dt` comes from the frame time the renderer already computes.
@@ -116,6 +125,13 @@ Background: `docs/superpowers/optimization-plan.md` and `docs/superpowers/change
 - **Search box.** The radius is `c.baseRadius × RIM_SCALE + 1` instead of `max(rim, splashMaxRadius)`. The splash is drawn at the hit and needs no ray coverage.
 - **Partial casts.** The 5 world rays are paid first; if they cannot be paid, the cast stays pending, as today. Candidates are then taken up to `remaining / 5` instead of all-or-nothing, in the order Sable returns them.
 - **Fair order.** `PlumeRegistry.tick` starts its hook loop at a rotating offset (`gameTime % clusterCount`), so the same clusters do not always spend the budget first. This is a pure index helper with a test.
+- **No flicker from partial casts.**
+  - Candidates are ordered with the cluster's last-hit sublevel first, then by distance along the axis.
+  - The list is cut to `k` by removing from the end, which allocates nothing.
+  - One cast takes at most half the remaining budget for candidates.
+  - If a short cast misses and the previous hit sublevel was skipped, the previous result is kept and the cast stays pending.
+- **Keep collision state on rebuilds.** Collision state is inherited by leader in `inheritDrawnState`, so a cluster that only moved to a new pool slot keeps its cut instead of drawing uncut.
+- **Debug counters.** Behind the JVM flag `-Drocketify.debugCollision=true`, log once a second: casts refused, the mean and maximum candidates per cast, and the clusters pending. The user can then confirm the starvation diagnosis in game.
 
 ### 4.7 Merged single engines shorter than multiblocks (L-1)
 
