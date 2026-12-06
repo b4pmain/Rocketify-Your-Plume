@@ -426,7 +426,7 @@ public final class RocketifyPlumeRenderer {
         double base = PlumeMath.engineBaseMax(width, SyncedServerValues.singleEngineMaxLength(),
                 SyncedServerValues.multiblockMaxLength());
         double max = PlumeMath.clusterMax(base, SyncedServerValues.clusterMaxLength(), cluster.engineEquivalent,
-                PlumeMath.engineEquivalent(width), PlumeMath.N_FULL);
+                PlumeMath.engineEquivalent(width), PlumeMath.N_FULL, cluster.maxMemberWidth <= 1 ? 3.0 : 1.0);
         return PlumeMath.plumeLength(cluster.power, SyncedServerValues.minPlumeLength(), max,
                 StyleTable.of(cluster.style).lengthMul());
     }

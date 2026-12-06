@@ -50,6 +50,15 @@ public final class PlumeMath {
      * n = nFull). A cluster maximum below the base never shrinks the plume.
      */
     public static double clusterMax(double baseMax, double clusterMax, double n, double n1, double nFull) {
+        return clusterMax(baseMax, clusterMax, n, n1, nFull, 1.0);
+    }
+
+    /**
+     * As {@link #clusterMax(double, double, double, double, double)}, with the progress raised to
+     * {@code progressExponent} (1 = the plain log curve; above 1 the cluster grows slower before reaching full).
+     */
+    public static double clusterMax(double baseMax, double clusterMax, double n, double n1, double nFull,
+                                    double progressExponent) {
         if (clusterMax < baseMax || n <= n1) {
             return baseMax;
         }
@@ -58,6 +67,9 @@ public final class PlumeMath {
             return clusterMax;
         }
         double t = clamp(log2(n / n1) / span, 0, 1);
+        if (progressExponent != 1.0) {
+            t = Math.pow(t, progressExponent);
+        }
         return baseMax + (clusterMax - baseMax) * t;
     }
 

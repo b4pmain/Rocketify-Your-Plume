@@ -32,7 +32,8 @@ public final class ServerConfig {
         CLUSTER_MAX_LENGTH = b
                 .comment("Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically,",
                         "reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's",
-                        "own maximum is ignored. No plume is ever longer than 200 blocks.")
+                        "own maximum is ignored. Clusters of only 1x1 engines grow more slowly (so a 2x2 of singles stays",
+                        "shorter than one multiblock engine). No plume is ever longer than 200 blocks.")
                 .defineInRange("clusterMaxLength", 200.0, 1.0, 200.0);
         SPEC = b.build();
     }

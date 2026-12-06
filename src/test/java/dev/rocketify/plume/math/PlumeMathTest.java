@@ -18,6 +18,20 @@ class PlumeMathTest {
     @Test void fullPadReachesClusterMax() { assertEquals(100, PlumeMath.clusterMax(20, 100, 33, 1, 33), 1e-9); }
     @Test void twoTripleBlocks()      { assertEquals(40 + 60 * (1 / (Math.log(33.0 / 9) / Math.log(2))), PlumeMath.clusterMax(40, 100, 18, 9, 33), 1e-6); }
     @Test void clusterMaxBelowBaseClamps() { assertEquals(40, PlumeMath.clusterMax(40, 10, 33, 1, 33), 1e-9); }
+    @Test void singleEngineClustersGrowSlower() {
+        assertEquals(21.4, PlumeMath.clusterMax(20, 200, 2, 1, 33, 3), 0.5);
+        assertEquals(31.2, PlumeMath.clusterMax(20, 200, 4, 1, 33, 3), 0.5);
+        assertEquals(64.7, PlumeMath.clusterMax(20, 200, 9, 1, 33, 3), 0.5);
+        assertEquals(109.8, PlumeMath.clusterMax(20, 200, 16, 1, 33, 3), 0.5);
+        assertEquals(200, PlumeMath.clusterMax(20, 200, 33, 1, 33, 3), 0.5);
+    }
+    @Test void multiblockClustersUnchanged() {
+        double[] ns = {1, 2, 4, 9, 16, 33};
+        for (double n : ns) {
+            assertEquals(PlumeMath.clusterMax(20, 200, n, 1, 33), PlumeMath.clusterMax(20, 200, n, 1, 33, 1), 0.0);
+        }
+    }
+    @Test void twoByTwoSinglesShorterThanMultiblock() { assertTrue(PlumeMath.clusterMax(20, 200, 4, 1, 33, 3) < 40); }
     @Test void clusterMaxDegenerateSpan() { assertEquals(100, PlumeMath.clusterMax(40, 100, 50, 33, 33), 1e-9); }
     @Test void hardCap()              { assertEquals(200, PlumeMath.plumeLength(1, 4, 200, 1.5), 1e-9); }
     @Test void powerScales()          { assertEquals(4, PlumeMath.plumeLength(1 / 15.0, 4, 20, 1), 1e-9); }
