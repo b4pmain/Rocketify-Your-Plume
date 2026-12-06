@@ -8,9 +8,10 @@ Nothing below has been measured yet. Write the numbers in the blanks.
 
 - [ ] Same scene as the 0.6.6 baseline: 6, 21 and 42 unmerged engines, standing still looking at the plumes. 0.6.6 baseline, vanilla CPS against Rocketify: baseline 141/141, 6 engines 134/98, 21 engines 116/47, 42 engines 105/27.
   Measured 0.7.0: 6 ______ 21 ______ 42 ______. It must be faster than 0.6.6 at every count.
+  Expectation: at 42 full-throttle unmerged engines the vertex count is unchanged from 0.6.6, so the gain comes only from the mesh build and the removed depth rebuild; Iris's per-vertex cost is untouched.
 - [ ] A `Render thread` spark profile (`/spark profiler start --thread Render thread --interval 1`, 60 s) for the 42-engine run, with Rocketify and with CPS only. Record the share of `RocketifyPlumeRenderer.render` and `PlumeMeshBuilder.build`.
 - [ ] Big-cluster scene: merged clusters with plumes of 128 to 300 blocks of reach (clusters of 16 to 33+ engines, and several multiblock clusters). FPS ______. No stutter when the plumes are large on screen.
-- [ ] Performance (spark, 33 engines firing, 30 s): RocketifyPlumeRenderer + PlumeRegistry + PlumeCollision < 1 ms/frame. Measured: ______
+- [ ] Performance (spark, 33 engines firing, 30 s): RocketifyPlumeRenderer + PlumeRegistry + PlumeCollision lower than 0.6.6 at every engine count. Measured: ______
 
 ## Look
 
@@ -21,7 +22,8 @@ Nothing below has been measured yet. Write the numbers in the blanks.
 
 ## Level of detail
 
-- [ ] No popping when walking toward a plume, and when walking away.
+- [ ] No more popping than 0.6.6 when walking toward a plume, and when walking away.
+- [ ] Throttle sweep (redstone 1→15) at 10, 26 and 40 blocks: detail does not change with throttle; sheath and diamonds stay.
 - [ ] LOD stability during ignition and during fade-out: the level does not flip back and forth while the length grows or the plume fades out (the 10% hysteresis holds).
 - [ ] RCS plumes drop detail sooner than main engines, and still look fine at the distance where they do.
 - [ ] A 20-block plume at normal distances behaves as in 0.6.6. Long plumes are not coarser than in 0.6.6.

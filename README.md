@@ -152,14 +152,15 @@ If shaders show the plume wrongly, try another `renderMode`. Which one looks bes
 
 The level of detail still depends on distance (`lodNear`, `lodFar`), but since 0.7.0 it also depends on the plume's size on screen. The renderer divides the distance by the plume's size, so a small plume counts as farther away.
 
-- Size is the plume length, or four times its base radius if that is larger. The reference size is 20 blocks; sizes below 2 count as 2. A 4-block RCS plume at 40 blocks is treated as being 200 blocks away.
+- Size is the plume's length at full throttle, or four times its base radius if that is larger. The reference size is 20 blocks; sizes below 2 count as 2. An RCS plume 4 blocks long at full throttle, 40 blocks away, is treated as being 200 blocks away.
+- Throttle never changes the detail. The size is the full-throttle length even when the plume is throttled down, igniting or fading, so a low-throttle plume keeps its sheath and diamonds.
 - The size rule only lowers detail. A plume is never drawn in finer detail than 0.6.6 would draw it at that distance, so long plumes keep the old distance choice.
 - RCS plumes drop detail sooner because they are small.
 - The thresholds have 10% hysteresis, so a plume near a boundary does not flip back and forth.
 
 ### Collision, clustering and ships
 
-Collision with many engines: the search for other ships around a plume is limited to the plume's own width plus one block, not at least `splashMaxRadius` as before. When the per-tick ray budget (`maxRaysPerTick`) runs short, a plume still casts against the world and as many ships as fit, instead of waiting for the whole cast to fit. Plumes take turns spending the budget, so the same ones do not always win. A plume keeps its collision cut when clusters are rebuilt. Where a short cast would flicker, it keeps the previous cut: it checks the ship it hit last first, and it keeps the previous result if it skipped that ship and found nothing closer.
+Collision with many engines: the search for other ships around a plume is limited to the plume's rim radius (1.6 × its base radius) plus one block, not at least `splashMaxRadius` as before. When the per-tick ray budget (`maxRaysPerTick`) runs short, a plume still casts against the world and as many ships as fit, instead of waiting for the whole cast to fit. Plumes take turns spending the budget, so the same ones do not always win. A plume keeps its collision cut when clusters are rebuilt. Where a short cast would flicker, it keeps the previous cut: it checks the ship it hit last first, and it keeps the previous result if it skipped that ship and found nothing closer.
 
 To see what the collision is doing, start the game with the JVM flag `-Drocketify.debugCollision=true`. The log then prints once a second: casts made and refused (a refused count includes retries), the mean and maximum number of ship candidates per cast, and the clusters still waiting.
 
@@ -177,7 +178,7 @@ Plumes also stop at blocks on other ships. This uses a Sable internal flag; if a
 
 - Each point of the mesh is computed once, not up to four times. The vertices are identical to 0.6.6, and a test pins this.
 - Under a shaderpack, the depth pass reuses the outer shell from the colour pass instead of building it again.
-- Parts that would draw at zero alpha (a faded shell, a faded diamond) are skipped. If anything draws, the depth shell is still written.
+- Parts that would draw at zero alpha are skipped: a faded shell, or the diamonds as a group when none would be visible. If anything draws, the depth shell is still written.
 - The level of detail is lowered for small plumes (see Level of detail by size).
 
 For reference, the 0.6.6 baseline from one test machine (frames per second, vanilla CPS plumes against Rocketify, unmerged engines on one ship): no engines 141 and 141; 6 engines 134 and 98; 21 engines 116 and 47; 42 engines 105 and 27.

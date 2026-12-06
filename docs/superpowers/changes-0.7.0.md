@@ -8,8 +8,9 @@ Performance has not been measured in game. The 0.6.6 baseline (FPS, vanilla CPS 
 
 - **Grid once.** Each point of the plume grid is computed once per shell, not once for every quad that touches it. The vertex stream is bit-exact with 0.6.6, pinned by a golden test recorded before the change.
 - **Depth hull from the colour build.** Under a shaderpack, the outer shell and the splash are written to the depth queue while the colour mesh is built. There is no second mesh build. `buildDepthHull` stays as the reference that a test compares against.
-- **Skip invisible parts.** A shell or diamond that would draw at zero alpha emits nothing, and so does a plume whose brightness rounds to zero. The depth hull is still written when anything draws.
-- **Level of detail by on-screen size.** The effective distance is `distance x REF / max(REF_MIN, size)`, with `REF` 20, `REF_MIN` 2 and `size = max(length, 4 x baseRadius)`.
+- **Skip invisible parts.** A shell that would draw at zero alpha emits nothing, and so does a plume whose brightness rounds to zero. Diamonds are skipped only as a group, when none of them would be visible; a single faded diamond is still drawn. The depth hull is still written when anything draws.
+- **Level of detail by on-screen size.** The effective distance is `distance x REF / max(REF_MIN, size)`, with `REF` 20, `REF_MIN` 2 and `size = max(full-power length, 4 x baseRadius)`.
+  - The size uses the cluster's length at full power (power 1), not the eased drawn length, so throttle and ignition never change the level. Sizing by the drawn length dropped the sheath and diamonds of low-throttle plumes at 10 to 50 blocks, and walked a plume through the levels as the throttle moved; 0.6.6 never changed the level on throttle.
   - It only coarsens. The level is the coarser of the size-based pick and 0.6.6's distance pick, so no plume has more detail than in 0.6.6.
   - The first draft let long plumes gain detail. The review found that could cost up to 18 times more vertices on big clusters, so that was removed.
   - There is 10% hysteresis per boundary. The previous level is kept on `PlumeCluster` and survives cluster rebuilds.
