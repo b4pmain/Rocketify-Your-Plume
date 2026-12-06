@@ -64,6 +64,18 @@ public final class PlumeCluster {
     public float drawnLength;
     /** Brightness being drawn; eased toward the target brightness. */
     public float drawnBrightness;
+    /** Base radius being drawn; eased toward {@link #baseRadius} over ~0.2 s when clusters merge or split. */
+    public float drawnBaseRadius;
+    /** World-space centroid offset applied during a cluster merge/split, eased to 0 over ~0.2 s. */
+    public float mergeOffX;
+    public float mergeOffY;
+    public float mergeOffZ;
+    /** Previous cluster's world centroid and member count, carried across one rebuild to seed {@code mergeOff}. */
+    double prevMergeCx;
+    double prevMergeCy;
+    double prevMergeCz;
+    int prevMergeCount;
+    boolean hasPrevMerge;
     /** {@code System.nanoTime()} of the last frame that eased the drawn values; 0 before the first. */
     public long lastFrameNanos;
     /** World-space bend being drawn; eased toward {@link #bendTx}..{@link #bendTz} by the renderer. */
@@ -151,6 +163,11 @@ public final class PlumeCluster {
     void resetDrawn() {
         drawnLength = 0;
         drawnBrightness = 0;
+        drawnBaseRadius = 0;
+        mergeOffX = 0;
+        mergeOffY = 0;
+        mergeOffZ = 0;
+        hasPrevMerge = false;
         lastFrameNanos = 0;
         bendX = 0;
         bendY = 0;

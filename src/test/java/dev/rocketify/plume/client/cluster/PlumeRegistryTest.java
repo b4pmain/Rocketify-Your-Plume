@@ -715,6 +715,31 @@ class PlumeRegistryTest {
     }
 
     @Test
+    void mergeInheritsRadiusAndSeedsCentroidOffset() {
+        PlumeRegistry registry = registry();
+        FakeSource a = new FakeSource(1, 0, 0);
+        registry.add(a);
+        registry.tick(1);
+        PlumeCluster before = registry.clusterFor(a);
+        assertEquals(1, before.count);
+        assertEquals(0.4, before.baseRadius, 1e-9);
+        before.drawnBaseRadius = 0.4f;
+
+        // Add a second engine 1 block away on +X so they merge into a 2-engine cluster centred at x = 0.5.
+        FakeSource b = new FakeSource(2, 1.0, 0);
+        registry.add(b);
+        registry.tick(2);
+        PlumeCluster merged = registry.clusterFor(a);
+        assertEquals(2, merged.count);
+        assertEquals(0.5, merged.cx, 1e-9);
+        assertTrue(merged.baseRadius > 0.4, "merged target radius grows");
+        assertEquals(0.4f, merged.drawnBaseRadius, 1e-6f, "drawn radius starts from pre-merge radius");
+        assertEquals(-0.5f, merged.mergeOffX, 1e-5f, "centroid offset starts at old centroid (0 - 0.5)");
+        assertEquals(0f, merged.mergeOffY, 1e-5f);
+        assertEquals(0f, merged.mergeOffZ, 1e-5f);
+    }
+
+    @Test
     void memberChangeDoesNotBend() {
         PlumeRegistry registry = registry();
         FakeSource a = new FakeSource(1, 0, 0);

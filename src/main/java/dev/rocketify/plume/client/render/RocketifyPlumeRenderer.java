@@ -61,6 +61,8 @@ public final class RocketifyPlumeRenderer {
     private static final double CUT_TAU = 0.04;
     /** Time constant, in seconds, of the per-frame ease of the drawn length and brightness. */
     private static final double DRAW_EASE_TAU = 0.08;
+    /** Time constant, in seconds, of the cluster merge/split radius and centroid transition (~95% settled in 0.2 s). */
+    private static final double MERGE_EASE_TAU = 0.065;
     /** Longest frame gap eased in one step; a longer pause (menu, world load) snaps instead of replaying. */
     private static final double MAX_FRAME_SECONDS = 1.0;
     /** A cut closer than this to the full length draws no splash. */
@@ -119,6 +121,7 @@ public final class RocketifyPlumeRenderer {
         double worldY = CENTROID.y;
         double dt = frameSeconds(cluster);
         double length = easeDrawn(cluster, dt, lengthOf(cluster), brightness * cluster.fade);
+        easeMerge(cluster, dt);
         if (!(length > 0)) {
             // Nothing is drawn: ease toward straight so the plume does not pop bent when it comes back.
             easeBend(cluster, dt, true);
@@ -128,7 +131,7 @@ public final class RocketifyPlumeRenderer {
         PlumeShape shape = SHAPE.reset();
         shape.style = style;
         shape.length = (float) length;
-        shape.baseRadius = (float) (cluster.baseRadius * style.widthMul());
+        shape.baseRadius = (float) (cluster.drawnBaseRadius * style.widthMul());
         if (ClientConfig.PLUME_EXPANSION.get()) {
             shape.expansionFactor = (float) PlumeMath.expansionFactor(
                     worldY, ClientConfig.EXPANSION_MIN_Y.get(), ClientConfig.EXPANSION_MAX_Y.get());
@@ -137,6 +140,7 @@ public final class RocketifyPlumeRenderer {
         // Same predicate the mesh uses (shape.hit), so the bend only straightens when a hit plume is actually drawn.
         easeBend(cluster, dt, shape.hit);
         BEND.set(cluster.bendX, cluster.bendY, cluster.bendZ);
+        CENTROID.add(cluster.mergeOffX, cluster.mergeOffY, cluster.mergeOffZ);
         toLeaderFrame(be, partialTicks);
         PlumeFrame.axisRotation(AXIS.x, AXIS.y, AXIS.z, ROTATION);
         shape.seed = pos.hashCode();
@@ -214,6 +218,24 @@ public final class RocketifyPlumeRenderer {
         cluster.drawnLength = (float) PlumeMath.ease(cluster.drawnLength, length, dt, tau);
         cluster.drawnBrightness = (float) PlumeMath.ease(cluster.drawnBrightness, brightness, dt, tau);
         return cluster.drawnLength;
+    }
+
+    /**
+     * Eases the cluster's drawn base radius toward {@link PlumeCluster#baseRadius} and its merge centroid offset
+     * toward 0 over ~0.2 s (tau {@link #MERGE_EASE_TAU}; 3x faster for RCS). A brand-new cluster starts at its
+     * target base radius so ignition does not begin as a zero-width needle.
+     */
+    private static void easeMerge(PlumeCluster cluster, double dt) {
+        double targetRadius = cluster.baseRadius > 0 && cluster.baseRadius < Float.POSITIVE_INFINITY ? cluster.baseRadius : 0;
+        double tau = cluster.style == PlumeStyle.RCS ? MERGE_EASE_TAU / 3.0 : MERGE_EASE_TAU;
+        if (!(cluster.drawnBaseRadius > 0)) {
+            cluster.drawnBaseRadius = (float) targetRadius;
+        } else {
+            cluster.drawnBaseRadius = (float) PlumeMath.ease(cluster.drawnBaseRadius, targetRadius, dt, tau);
+        }
+        cluster.mergeOffX = (float) PlumeMath.ease(cluster.mergeOffX, 0, dt, tau);
+        cluster.mergeOffY = (float) PlumeMath.ease(cluster.mergeOffY, 0, dt, tau);
+        cluster.mergeOffZ = (float) PlumeMath.ease(cluster.mergeOffZ, 0, dt, tau);
     }
 
     /**

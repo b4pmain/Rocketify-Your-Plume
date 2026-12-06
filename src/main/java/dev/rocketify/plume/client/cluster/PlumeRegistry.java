@@ -67,8 +67,18 @@ public final class PlumeRegistry {
     // Drawn-state inheritance scratch: the previous cluster's state per entry, and per new cluster the entry
     // that leads it and the first entry that had a previous cluster.
     private boolean[] hadCluster = new boolean[INITIAL_CAPACITY];
+    /** Longest centroid jump (blocks) absorbed into a merge transition; farther jumps snap (teleport guard). */
+    private static final double MAX_MERGE_OFFSET = 8.0;
     private float[] oldLength = new float[INITIAL_CAPACITY];
     private float[] oldBrightness = new float[INITIAL_CAPACITY];
+    private float[] oldBaseRadius = new float[INITIAL_CAPACITY];
+    private float[] oldMergeOffX = new float[INITIAL_CAPACITY];
+    private float[] oldMergeOffY = new float[INITIAL_CAPACITY];
+    private float[] oldMergeOffZ = new float[INITIAL_CAPACITY];
+    private double[] oldCx = new double[INITIAL_CAPACITY];
+    private double[] oldCy = new double[INITIAL_CAPACITY];
+    private double[] oldCz = new double[INITIAL_CAPACITY];
+    private int[] oldCount = new int[INITIAL_CAPACITY];
     private long[] oldNanos = new long[INITIAL_CAPACITY];
     private float[] oldBendX = new float[INITIAL_CAPACITY];
     private float[] oldBendY = new float[INITIAL_CAPACITY];
@@ -247,6 +257,14 @@ public final class PlumeRegistry {
                 PlumeCluster prev = clusters[old];
                 oldLength[i] = prev.drawnLength;
                 oldBrightness[i] = prev.drawnBrightness;
+                oldBaseRadius[i] = prev.drawnBaseRadius > 0 ? prev.drawnBaseRadius : (float) prev.baseRadius;
+                oldMergeOffX[i] = prev.mergeOffX;
+                oldMergeOffY[i] = prev.mergeOffY;
+                oldMergeOffZ[i] = prev.mergeOffZ;
+                oldCx[i] = prev.cx;
+                oldCy[i] = prev.cy;
+                oldCz[i] = prev.cz;
+                oldCount[i] = prev.count;
                 oldNanos[i] = prev.lastFrameNanos;
                 oldBendX[i] = prev.bendX;
                 oldBendY[i] = prev.bendY;
@@ -307,6 +325,15 @@ public final class PlumeRegistry {
             if (from >= 0) {
                 clusters[c].drawnLength = oldLength[from];
                 clusters[c].drawnBrightness = oldBrightness[from];
+                clusters[c].drawnBaseRadius = oldBaseRadius[from];
+                clusters[c].mergeOffX = oldMergeOffX[from];
+                clusters[c].mergeOffY = oldMergeOffY[from];
+                clusters[c].mergeOffZ = oldMergeOffZ[from];
+                clusters[c].prevMergeCx = oldCx[from];
+                clusters[c].prevMergeCy = oldCy[from];
+                clusters[c].prevMergeCz = oldCz[from];
+                clusters[c].prevMergeCount = oldCount[from];
+                clusters[c].hasPrevMerge = true;
                 clusters[c].lastFrameNanos = oldNanos[from];
                 clusters[c].bendX = oldBendX[from];
                 clusters[c].bendY = oldBendY[from];
@@ -383,6 +410,20 @@ public final class PlumeRegistry {
             c.cx /= count;
             c.cy /= count;
             c.cz /= count;
+            if (c.hasPrevMerge) {
+                if (count != c.prevMergeCount) {
+                    double dx = c.prevMergeCx - c.cx;
+                    double dy = c.prevMergeCy - c.cy;
+                    double dz = c.prevMergeCz - c.cz;
+                    double distSqr = dx * dx + dy * dy + dz * dz;
+                    if (distSqr <= MAX_MERGE_OFFSET * MAX_MERGE_OFFSET) {
+                        c.mergeOffX += (float) dx;
+                        c.mergeOffY += (float) dy;
+                        c.mergeOffZ += (float) dz;
+                    }
+                }
+                c.hasPrevMerge = false;
+            }
             c.prevCx /= count;
             c.prevCy /= count;
             c.prevCz /= count;
@@ -506,6 +547,14 @@ public final class PlumeRegistry {
         hadCluster = new boolean[capacity];
         oldLength = new float[capacity];
         oldBrightness = new float[capacity];
+        oldBaseRadius = new float[capacity];
+        oldMergeOffX = new float[capacity];
+        oldMergeOffY = new float[capacity];
+        oldMergeOffZ = new float[capacity];
+        oldCx = new double[capacity];
+        oldCy = new double[capacity];
+        oldCz = new double[capacity];
+        oldCount = new int[capacity];
         oldNanos = new long[capacity];
         oldBendX = new float[capacity];
         oldBendY = new float[capacity];
