@@ -1,7 +1,9 @@
 package dev.rocketify.plume.client.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.rocketify.plume.math.PlumeMath;
 import org.junit.jupiter.api.Test;
 
 class LodTest {
@@ -57,6 +59,43 @@ class LodTest {
         for (double d : new double[] {0, 48, 49, 128, 129, 500}) {
             assertEquals(Lod.forDistance(d, NEAR, FAR), Lod.select(d, NEAR, FAR, -1));
         }
+    }
+
+    @Test
+    void forPlumeMatchesTheComposedSelection() {
+        for (double d : new double[] {5, 30, 60, 140, 400}) {
+            for (int prev = -1; prev <= 2; prev++) {
+                assertEquals(pick(d, 6, 0.5, prev), Lod.forPlume(d, 6, 0.5, NEAR, FAR, prev));
+            }
+        }
+    }
+
+    /**
+     * A single engine at default lengths (min 4, max 20). The renderer sizes the LOD by the full-power length
+     * (power 1), so a throttled or igniting plume gets the same level as the same cluster at full throttle: here
+     * NEAR at 10, 26 and 40 blocks, keeping the sheath and diamonds. Sizing by the drawn length instead would drop a
+     * redstone-1 plume (length 4) to FAR at 26 blocks.
+     */
+    @Test
+    void throttleNeverChangesLevel() {
+        double radius = 0.5;
+        double fullPower = PlumeMath.plumeLength(1, 4, 20, 1);
+        assertEquals(20, fullPower, 1e-9);
+        for (double d : new double[] {10, 26, 40}) {
+            Lod atFull = Lod.forPlume(d, fullPower, radius, NEAR, FAR, -1);
+            assertEquals(Lod.NEAR, atFull, "full throttle at " + d);
+            int prev = atFull.ordinal();
+            for (int redstone = 0; redstone <= 15; redstone++) {
+                // The drawn length changes with throttle, but the size argument does not.
+                double drawn = PlumeMath.plumeLength(redstone / 15.0, 4, 20, 1);
+                assertTrue(drawn <= fullPower);
+                Lod lod = Lod.forPlume(d, fullPower, radius, NEAR, FAR, prev);
+                assertEquals(atFull, lod, "redstone " + redstone + " at " + d);
+                prev = lod.ordinal();
+            }
+        }
+        // The pre-fix behaviour, for reference: sized by the redstone-1 drawn length, 26 blocks is FAR.
+        assertEquals(Lod.FAR, Lod.forPlume(26, PlumeMath.plumeLength(1 / 15.0, 4, 20, 1), radius, NEAR, FAR, -1));
     }
 
     @Test

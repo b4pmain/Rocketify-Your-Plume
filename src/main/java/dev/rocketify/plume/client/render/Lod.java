@@ -62,6 +62,17 @@ public enum Lod {
         return dEff <= far ? MID : FAR;
     }
 
+    /**
+     * The level for a plume {@code d} blocks away: {@link #select} on the {@link #effectiveDistance} of a plume of
+     * {@code sizeLength} and {@code baseRadius}, never finer than {@link #forDistance} on {@code d}. Pass the plume's
+     * full-power length as {@code sizeLength} (not its drawn length), so throttle never changes the level.
+     */
+    public static Lod forPlume(double d, double sizeLength, double baseRadius, double near, double far,
+                               int previousOrdinal) {
+        return coarser(select(effectiveDistance(d, sizeLength, baseRadius), near, far, previousOrdinal),
+                forDistance(d, near, far));
+    }
+
     /** The coarser (higher ordinal) of two levels. */
     public static Lod coarser(Lod a, Lod b) {
         return a.ordinal() >= b.ordinal() ? a : b;

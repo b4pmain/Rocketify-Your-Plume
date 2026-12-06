@@ -146,13 +146,10 @@ public final class RocketifyPlumeRenderer {
         applyBend(shape);
 
         // Coarsen-only by on-screen size: never finer than plain distance would give, with hysteresis against popping.
-        double distance = Math.sqrt(distanceSqr);
-        double lodNear = ClientConfig.LOD_NEAR.get();
-        double lodFar = ClientConfig.LOD_FAR.get();
-        Lod lod = Lod.coarser(
-                Lod.select(Lod.effectiveDistance(distance, shape.length, shape.baseRadius), lodNear, lodFar,
-                        cluster.lastLod),
-                Lod.forDistance(distance, lodNear, lodFar));
+        // The size is the cluster's full-power length, not the eased drawn one, so throttle and ignition never
+        // change the detail.
+        Lod lod = Lod.forPlume(Math.sqrt(distanceSqr), fullPowerLengthOf(cluster), shape.baseRadius,
+                ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get(), cluster.lastLod);
         cluster.lastLod = (byte) lod.ordinal();
         float time = ((level.getGameTime() % TIME_WRAP_TICKS) + partialTicks) / 20f;
 
@@ -422,12 +419,21 @@ public final class RocketifyPlumeRenderer {
 
     /** Full plume length of a cluster before any cut: power, style and cluster size. */
     public static double lengthOf(PlumeCluster cluster) {
+        return lengthAt(cluster, cluster.power);
+    }
+
+    /** {@link #lengthOf} at power 1: the cluster's length at full throttle, whatever its power now. Sizes the LOD. */
+    public static double fullPowerLengthOf(PlumeCluster cluster) {
+        return lengthAt(cluster, 1);
+    }
+
+    private static double lengthAt(PlumeCluster cluster, double power) {
         int width = Math.max(1, cluster.maxMemberWidth);
         double base = PlumeMath.engineBaseMax(width, SyncedServerValues.singleEngineMaxLength(),
                 SyncedServerValues.multiblockMaxLength());
         double max = PlumeMath.clusterMax(base, SyncedServerValues.clusterMaxLength(), cluster.engineEquivalent,
                 PlumeMath.engineEquivalent(width), PlumeMath.N_FULL, cluster.maxMemberWidth <= 1 ? 3.0 : 1.0);
-        return PlumeMath.plumeLength(cluster.power, SyncedServerValues.minPlumeLength(), max,
+        return PlumeMath.plumeLength(power, SyncedServerValues.minPlumeLength(), max,
                 StyleTable.of(cluster.style).lengthMul());
     }
 
