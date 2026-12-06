@@ -74,6 +74,9 @@ public final class PlumeMeshBuilder {
     /** Body alpha at which the splash keeps {@link #SPLASH_ALPHA} unscaled (Plasma's body alpha). */
     private static final float SPLASH_REFERENCE_BODY_ALPHA = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
 
+    /** Stacked layers of the nozzle glow. */
+    private static final int GLOW_LAYERS = 3;
+
     private static final int SHELL_BODY = 0;
     private static final int SHELL_STREAK = 1;
     private static final int SHELL_SHEATH = 2;
@@ -104,9 +107,39 @@ public final class PlumeMeshBuilder {
     /** Lateral bend offset per ring; only read while {@link #bending}. */
     private final float[] ringOx = new float[MAX_RINGS];
     private final float[] ringOz = new float[MAX_RINGS];
-    /** Scroll offset per quad column; uniform except on the streak shell. */
-    private final float[] columnScroll = new float[MAX_SEGMENTS];
+    /** Texture v per ring: half the distance minus the scroll (uniform around the ring). */
+    private final float[] ringV = new float[MAX_RINGS];
+    /** Whether the ring lies in the chaotic tail (t past the chaos start); {@link #ringRamp} is read only there. */
+    private final boolean[] ringTail = new boolean[MAX_RINGS];
+    private final float[] ringRamp = new float[MAX_RINGS];
+    /** Lateral tip flutter per ring; 0 where the ring has none (it is added either way, as in 0.6.6). */
+    private final float[] ringWhipX = new float[MAX_RINGS];
+    private final float[] ringWhipZ = new float[MAX_RINGS];
+    /** Shell colour per ring before alpha: the shell colour, or the axial gradient (not used by the streak shell). */
+    private final int[] ringArgb = new int[MAX_RINGS];
+    /** Streak shell only: the flow bucket per ring, and the tail boost multipliers (1 where there is no boost). */
+    private final int[] ringFlowCell = new int[MAX_RINGS];
+    private final float[] ringBoostAlpha = new float[MAX_RINGS];
+    private final float[] ringBoostRadius = new float[MAX_RINGS];
+    /** Texture u per grid column of the current shell. */
+    private final float[] columnU = new float[MAX_SEGMENTS + 1];
+    /**
+     * Tail jitter radius factor and alpha noise factor per (ring, column), {@code k * segments + column}; 1 on rings
+     * outside the tail. Keyed by {@link #tailFactorsKey}: the streak shell shares the body's jitter key, so it reuses
+     * the body's factors instead of hashing them again.
+     */
+    private final float[] tailJitter = new float[MAX_RINGS * MAX_SEGMENTS];
+    private final float[] tailNoise = new float[MAX_RINGS * MAX_SEGMENTS];
+    /** Shell grid: final x, z and ARGB per (ring, column), {@code k * (segments + 1) + j}, seam column included. */
+    private final float[] gridX = new float[MAX_RINGS * (MAX_SEGMENTS + 1)];
+    private final float[] gridZ = new float[MAX_RINGS * (MAX_SEGMENTS + 1)];
+    private final int[] gridArgb = new int[MAX_RINGS * (MAX_SEGMENTS + 1)];
     private final float[] splashRadii = new float[SPLASH_ALPHA.length];
+    /** Splash grid: tongue-scaled radius and billow lift per (radius index, column), {@code b * (segments + 1) + j}. */
+    private final float[] splashGridRadius = new float[SPLASH_ALPHA.length * (MAX_SEGMENTS + 1)];
+    private final double[] splashGridLift = new double[SPLASH_ALPHA.length * (MAX_SEGMENTS + 1)];
+    private final float[] glowRadii = new float[GLOW_LAYERS];
+    private final float[] glowDepths = new float[GLOW_LAYERS];
 
     // Per-build state, set at the start of build() and cleared at the end.
     private PlumeShape shape;
@@ -130,6 +163,8 @@ public final class PlumeMeshBuilder {
     private int jitterKey;
     private int shellArgb;
     private float shellU0;
+    /** The jitter key {@link #tailJitter} and {@link #tailNoise} hold factors for in this build, or -1. */
+    private int tailFactorsKey;
     private int diamondVertices;
 
     /** Diamond vertices written by the last {@link #build}. */
@@ -193,6 +228,7 @@ public final class PlumeMeshBuilder {
             return false;
         }
         diamondVertices = 0;
+        tailFactorsKey = -1;
         shape = s;
         sink = out;
         cut = cutLength;
@@ -266,14 +302,29 @@ public final class PlumeMeshBuilder {
         return splash(lod, style.bodyArgb(), splashScale * shape.brightness);
     }
 
+    /**
+     * Emits one shell. Every grid point (ring k, column j, with column {@code segments} the seam) is computed once
+     * into the shell grid, then the quads are emitted from the grid in the 0.6.6 order. Per ring and per shell
+     * values are hoisted out of the grid with their exact float expressions, so the stream is bit-for-bit the same.
+     */
     private int shell(Lod lod, int kind, float radiusMul, int argb, float alpha) {
         int rings = lod.rings;
         int segments = lod.segments;
+        StyleParams style = shape.style;
         shellKind = kind;
         // The streak shell follows the body's tail jitter and noise, so it stays inside the body.
         jitterKey = (kind == SHELL_SHEATH ? 1 : 0) * MAX_RINGS;
         shellArgb = argb;
         shellU0 = kind == SHELL_STREAK ? LINES_U0 : FLOW_U0;
+        // Per shell tail constants.
+        float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
+                ? (float) style.diamondZoneEnd()
+                : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START);
+        float powerClamped = Math.max(0f, Math.min(1f, shape.power));
+        float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
+        float jitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
+        // Left prefix of the whip magnitude; the ring multiplies it by ramp twice, in the 0.6.6 order.
+        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul;
         for (int k = 0; k < rings; k++) {
             double d = (double) cut * k / (rings - 1);
             float t = (float) (d / shape.length);
@@ -281,97 +332,173 @@ public final class PlumeMeshBuilder {
             ringT[k] = t;
             ringRadius[k] = (float) (radiusMul * bodyRadius(d));
             ringHalfD[k] = (float) (d / 2);
-            float axialAlpha = 1f + (shape.style.tipAlphaScale() - 1f) * t;
+            // Streaks flow at the exact same speed as the mesh noise.
+            ringV[k] = ringHalfD[k] - scroll;
+            float axialAlpha = 1f + (style.tipAlphaScale() - 1f) * t;
             ringAlpha[k] = alpha * axialAlpha * tailFade(t);
             if (bending) {
                 double offset = bendOffset(d / shape.length);
                 ringOx[k] = (float) (offset * bendDirX);
                 ringOz[k] = (float) (offset * bendDirZ);
             }
+            ringTail(k, t, chaosStart, whipPrefix);
+            ringColour(k, t);
         }
-        for (int j = 0; j < segments; j++) {
-            // Streaks flow at the exact same speed as the mesh noise.
-            columnScroll[j] = scroll;
+        for (int j = 0; j <= segments; j++) {
+            columnU[j] = shellU0 + U_SPAN * j / segments;
+        }
+        if (tailFactorsKey != jitterKey) {
+            fillTailFactors(rings, segments, jitterAmp);
         }
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
+        fillShellGrid(rings, segments, cos, sin);
+        int stride = segments + 1;
         for (int k = 0; k < rings - 1; k++) {
             for (int j = 0; j < segments; j++) {
-                ringVertex(k, j, j, segments, cos, sin);
-                ringVertex(k, j + 1, j, segments, cos, sin);
-                ringVertex(k + 1, j + 1, j, segments, cos, sin);
-                ringVertex(k + 1, j, j, segments, cos, sin);
+                shellVertex(k, j, stride);
+                shellVertex(k, j + 1, stride);
+                shellVertex(k + 1, j + 1, stride);
+                shellVertex(k + 1, j, stride);
             }
         }
         return (rings - 1) * segments * 4;
     }
 
-    /** Vertex at ring {@code k}, column {@code j}, of the quad in column {@code quad} (which sets its scroll). */
-    private void ringVertex(int k, int j, int quad, int segments, float[] cos, float[] sin) {
-        int column = j % segments; // the seam column shares hashes and tints with column 0
-        StyleParams style = shape.style;
-        float r = ringRadius[k];
-        float t = ringT[k];
-        float alpha = ringAlpha[k];
-        float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
-                ? (float) style.diamondZoneEnd()
-                : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START);
-        float powerClamped = Math.max(0f, Math.min(1f, shape.power));
-        float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
+    /** Per ring tail state: whether the ring is in the chaotic tail, its ramp and its lateral whip. */
+    private void ringTail(int k, float t, float chaosStart, float whipPrefix) {
         float whipX = 0f, whipZ = 0f;
-        if (t > chaosStart) {
+        boolean tail = t > chaosStart;
+        ringTail[k] = tail;
+        if (tail) {
             // Ramp the chaos in smoothly from chaosStart to the tip.
             float ramp = Math.min(1f, (t - chaosStart) / Math.max(1e-4f, 1f - chaosStart));
-            float fine = unitHash(shape.seed, jitterKey + k, column, jitterFrame);
-            float coarse = unitHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1, jitterFrame);
-            float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
-            float jitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
-            r *= Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
-            float noise = unitHash(~shape.seed, jitterKey + k, column, jitterFrame);
-            alpha *= 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
-            if (style.powerFlutter()) {
+            ringRamp[k] = ramp;
+            if (shape.style.powerFlutter()) {
                 // Violent lateral tip flutter scaled quadratically with power.
-                float whipMag = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * ramp * ramp;
+                float whipMag = whipPrefix * ramp * ramp;
                 whipX = whipMag * (2f * unitHash(shape.seed ^ 0x243F6A88, k, 1, jitterFrame) - 1f);
                 whipZ = whipMag * (2f * unitHash(shape.seed ^ 0x85A308D3, k, 2, jitterFrame) - 1f);
             }
         }
+        ringWhipX[k] = whipX;
+        ringWhipZ[k] = whipZ;
+    }
+
+    /** Per ring colour: the axial gradient (body, sheath), or the streak flow bucket and tail boost (streak). */
+    private void ringColour(int k, float t) {
+        StyleParams style = shape.style;
         int argb = shellArgb;
         if (style.axialGradient() && shellKind != SHELL_STREAK) {
             int grad = axialGradientArgb(style, t);
             argb = shellKind == SHELL_SHEATH ? lerpArgb(grad, style.sheathArgb(), 0.35f) : grad;
         }
+        ringArgb[k] = argb;
         if (shellKind == SHELL_STREAK) {
             // Bucket along the flowing texture coordinate so each random streak travels at the mesh noise speed.
-            int flowCell = (int) Math.floor(ringHalfD[k] - flow);
-            float pick = unitHash(shape.seed, 0x57AE, column, flowCell);
-            argb = pick < 1f / 3f ? style.streakArgbA()
-                    : (pick < 2f / 3f ? style.streakArgbB() : style.streakArgbC());
+            ringFlowCell[k] = (int) Math.floor(ringHalfD[k] - flow);
+            // A factor of exactly 1 leaves the float unchanged, so unboosted rings multiply by 1.
+            float boostAlpha = 1f;
+            float boostRadius = 1f;
             if (style.tailStreakBoost() && t > 0.35f) {
                 // Exaggerate random streaks toward the tail end for chaotic flow.
                 float tailBoost = Math.min(1f, (t - 0.35f) / 0.65f);
-                alpha *= 1f + 0.9f * tailBoost;
-                r *= 1f + 0.14f * tailBoost;
+                boostAlpha = 1f + 0.9f * tailBoost;
+                boostRadius = 1f + 0.14f * tailBoost;
             }
-            if (shape.textured) {
-                float pulse = unitHash(shape.seed ^ 0x3C6EF372, 0x57AE, column, flowCell);
-                alpha *= STREAK_INTENSITY_MIN + (1f - STREAK_INTENSITY_MIN) * pulse;
-            } else {
-                // No texture: even columns are lines of hashed brightness, odd columns near-transparent gaps.
-                alpha *= (column & 1) == 0
-                        ? LINE_MIN + (1f - LINE_MIN) * unitHash(shape.seed, 0x11AE, column, flowCell)
-                        : LINE_GAP_ALPHA;
+            ringBoostAlpha[k] = boostAlpha;
+            ringBoostRadius[k] = boostRadius;
+        }
+    }
+
+    /**
+     * Fills the tail jitter radius factor and alpha noise factor per (ring, column) for the current jitter key.
+     * Rings outside the tail get 1, which leaves the radius and alpha unchanged.
+     */
+    private void fillTailFactors(int rings, int segments, float jitterAmp) {
+        for (int k = 0; k < rings; k++) {
+            int row = k * segments;
+            if (!ringTail[k]) {
+                for (int column = 0; column < segments; column++) {
+                    tailJitter[row + column] = 1f;
+                    tailNoise[row + column] = 1f;
+                }
+                continue;
+            }
+            float ramp = ringRamp[k];
+            for (int column = 0; column < segments; column++) {
+                float fine = unitHash(shape.seed, jitterKey + k, column, jitterFrame);
+                float coarse = unitHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1, jitterFrame);
+                float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
+                tailJitter[row + column] = Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
+                float noise = unitHash(~shape.seed, jitterKey + k, column, jitterFrame);
+                tailNoise[row + column] = 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
             }
         }
-        float x = r * cos[j] + whipX;
-        float z = r * sin[j] + whipZ;
+        tailFactorsKey = jitterKey;
+    }
+
+    /**
+     * Fills x, z and ARGB for every grid point of the current shell. The seam column ({@code segments}) shares
+     * column 0's hashes and tints, so it reuses column 0's radius, alpha and colour with its own cos and sin.
+     */
+    private void fillShellGrid(int rings, int segments, float[] cos, float[] sin) {
+        StyleParams style = shape.style;
+        boolean streak = shellKind == SHELL_STREAK;
+        int stride = segments + 1;
+        for (int k = 0; k < rings; k++) {
+            int row = k * stride;
+            int tailRow = k * segments;
+            float r0 = 0f;
+            for (int column = 0; column < segments; column++) {
+                // Radius: tail jitter, then streak boost. Alpha: tail noise, then streak boost, then pulse or line.
+                float r = ringRadius[k] * tailJitter[tailRow + column];
+                float alpha = ringAlpha[k] * tailNoise[tailRow + column];
+                int argb = ringArgb[k];
+                if (streak) {
+                    int flowCell = ringFlowCell[k];
+                    float pick = unitHash(shape.seed, 0x57AE, column, flowCell);
+                    argb = pick < 1f / 3f ? style.streakArgbA()
+                            : (pick < 2f / 3f ? style.streakArgbB() : style.streakArgbC());
+                    alpha *= ringBoostAlpha[k];
+                    r *= ringBoostRadius[k];
+                    if (shape.textured) {
+                        float pulse = unitHash(shape.seed ^ 0x3C6EF372, 0x57AE, column, flowCell);
+                        alpha *= STREAK_INTENSITY_MIN + (1f - STREAK_INTENSITY_MIN) * pulse;
+                    } else {
+                        // No texture: even columns are lines of hashed brightness, odd columns near-transparent gaps.
+                        alpha *= (column & 1) == 0
+                                ? LINE_MIN + (1f - LINE_MIN) * unitHash(shape.seed, 0x11AE, column, flowCell)
+                                : LINE_GAP_ALPHA;
+                    }
+                }
+                if (column == 0) {
+                    r0 = r;
+                }
+                gridArgb[row + column] = withAlpha(argb, alpha);
+                gridPosition(row + column, k, r, cos[column], sin[column]);
+            }
+            gridArgb[row + segments] = gridArgb[row];
+            gridPosition(row + segments, k, r0, cos[segments], sin[segments]);
+        }
+    }
+
+    /** Stores the grid point's x and z: radius around the axis, plus the ring's whip and bend. */
+    private void gridPosition(int i, int k, float r, float cos, float sin) {
+        float x = r * cos + ringWhipX[k];
+        float z = r * sin + ringWhipZ[k];
         if (bending) {
             // Branch rather than add a zero offset, so an unbent mesh keeps its exact floats (including -0.0).
             x += ringOx[k];
             z += ringOz[k];
         }
-        sink.vertex(x, ringY[k], z, withAlpha(argb, alpha),
-                shellU0 + U_SPAN * j / segments, ringHalfD[k] - columnScroll[quad]);
+        gridX[i] = x;
+        gridZ[i] = z;
+    }
+
+    private void shellVertex(int k, int j, int stride) {
+        int i = k * stride + j;
+        sink.vertex(gridX[i], ringY[k], gridZ[i], gridArgb[i], columnU[j], ringV[k]);
     }
 
     private int diamonds(StyleParams style, int flickerFrame) {
@@ -472,38 +599,59 @@ public final class PlumeMeshBuilder {
         float[] sin = SIN[lod.ordinal()];
         int hotCoreArgb = shape.style.diamondArgb() != 0 ? lerpArgb(argb, shape.style.diamondArgb(), 0.45f) : argb;
         int outerFireArgb = shape.style.fringeArgb() != 0 ? lerpArgb(argb, shape.style.fringeArgb(), 0.4f) : argb;
+        fillSplashGrid(segments);
+        int stride = segments + 1;
         for (int band = 0; band < SPLASH_ALPHA.length - 1; band++) {
-            float r0 = splashRadii[band];
-            float r1 = splashRadii[band + 1];
             int c0 = band == 0 ? hotCoreArgb : (band == 1 ? argb : outerFireArgb);
             int c1 = band == 0 ? argb : outerFireArgb;
             int argb0 = withAlpha(c0, SPLASH_ALPHA[band] * alphaScale);
             int argb1 = withAlpha(c1, SPLASH_ALPHA[band + 1] * alphaScale);
             for (int j = 0; j < segments; j++) {
-                splashVertex(band, r0, j, segments, argb0, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
-                splashVertex(band, r0, j + 1, segments, argb0, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
-                splashVertex(band + 1, r1, j + 1, segments, argb1, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
-                splashVertex(band + 1, r1, j, segments, argb1, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex(band * stride, j, segments, argb0, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex(band * stride, j + 1, segments, argb0, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex((band + 1) * stride, j + 1, segments, argb1, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
+                splashVertex((band + 1) * stride, j, segments, argb1, cos, sin, ax, ay, az, bx, by, bz, nx, ny, nz);
             }
         }
         return (SPLASH_ALPHA.length - 1) * segments * 4;
     }
 
-    private void splashVertex(int band, float r, int j, int segments, int argb, float[] cos, float[] sin,
+    /**
+     * Fills the splash grid: per radius index b (0 at the centre to the outer rim) and column j, the radius with its
+     * animated flame tongue and the billow lift off the surface. The seam column shares column 0's hashes, so it
+     * copies column 0.
+     */
+    private void fillSplashGrid(int segments) {
+        int stride = segments + 1;
+        for (int b = 0; b < SPLASH_ALPHA.length; b++) {
+            int row = b * stride;
+            float r = splashRadii[b];
+            for (int col = 0; col < segments; col++) {
+                float radius = r;
+                double lift = 0;
+                if (b >= 1 && radius > 0) {
+                    // Animated chaotic flame tongues around the splash perimeter and billowing lift off the surface.
+                    float tongue = unitHash(shape.seed ^ 0x6A09E667, b, col, jitterFrame);
+                    float tongueScale = b == 1 ? 0.5f : 1f;
+                    radius *= 1f + SPLASH_TONGUE_JITTER * tongueScale * (2f * tongue - 1f);
+                    float billow = unitHash(shape.seed ^ 0xBB67AE85, b, col, jitterFrame);
+                    float liftWeight = b == 1 ? 1f : (b == 2 ? 0.65f : 0.15f);
+                    lift = shape.baseRadius * SPLASH_BILLOW_LIFT * liftWeight * (0.35 + 0.65 * billow);
+                }
+                splashGridRadius[row + col] = radius;
+                splashGridLift[row + col] = lift;
+            }
+            splashGridRadius[row + segments] = splashGridRadius[row];
+            splashGridLift[row + segments] = splashGridLift[row];
+        }
+    }
+
+    /** Splash vertex at column {@code j} of the splash grid row starting at {@code row}. */
+    private void splashVertex(int row, int j, int segments, int argb, float[] cos, float[] sin,
                               double ax, double ay, double az, double bx, double by, double bz,
                               double nx, double ny, double nz) {
-        int col = j % segments;
-        float radius = r;
-        double lift = 0;
-        if (band >= 1 && radius > 0) {
-            // Animated chaotic flame tongues around the splash perimeter and billowing lift off the surface.
-            float tongue = unitHash(shape.seed ^ 0x6A09E667, band, col, jitterFrame);
-            float tongueScale = band == 1 ? 0.5f : 1f;
-            radius *= 1f + SPLASH_TONGUE_JITTER * tongueScale * (2f * tongue - 1f);
-            float billow = unitHash(shape.seed ^ 0xBB67AE85, band, col, jitterFrame);
-            float liftWeight = band == 1 ? 1f : (band == 2 ? 0.65f : 0.15f);
-            lift = shape.baseRadius * SPLASH_BILLOW_LIFT * liftWeight * (0.35 + 0.65 * billow);
-        }
+        float radius = splashGridRadius[row + j];
+        double lift = splashGridLift[row + j];
         double c = radius * cos[j];
         double s = radius * sin[j];
         sink.vertex(
@@ -544,11 +692,15 @@ public final class PlumeMeshBuilder {
         float alpha = Math.min(1f, shape.brightness);
         int white = withAlpha(0xFFFFFFFF, alpha);
         int outerRim = withAlpha(0xFFFFFFFF, alpha * 0.95f);
-        float[] radii = {shape.baseRadius * 0.90f, shape.baseRadius * 0.72f, shape.baseRadius * 0.52f};
-        float[] depths = {baseDepth, baseDepth * 0.85f, baseDepth * 0.65f};
-        for (int layer = 0; layer < radii.length; layer++) {
-            float r = radii[layer];
-            float yBot = -Math.min(cut, depths[layer]);
+        glowRadii[0] = shape.baseRadius * 0.90f;
+        glowRadii[1] = shape.baseRadius * 0.72f;
+        glowRadii[2] = shape.baseRadius * 0.52f;
+        glowDepths[0] = baseDepth;
+        glowDepths[1] = baseDepth * 0.85f;
+        glowDepths[2] = baseDepth * 0.65f;
+        for (int layer = 0; layer < GLOW_LAYERS; layer++) {
+            float r = glowRadii[layer];
+            float yBot = -Math.min(cut, glowDepths[layer]);
             int edge = layer == 0 ? outerRim : white;
             for (int j = 0; j < segments; j++) {
                 float x0 = r * cos[j];
