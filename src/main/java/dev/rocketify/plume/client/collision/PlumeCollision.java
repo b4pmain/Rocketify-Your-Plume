@@ -151,7 +151,8 @@ public final class PlumeCollision {
                 // Keep the last-hit sublevel and the nearest others; cut from the end, which allocates nothing.
                 orderCandidates(c, found);
                 int previous = indexOf(CANDIDATES, c.lastHitTarget);
-                previousSkipped = previous >= k;
+                // Only a previous hit has a cut worth keeping.
+                previousSkipped = c.hit && previous >= k;
                 while (CANDIDATES.size() > k) {
                     CANDIDATES.remove(CANDIDATES.size() - 1);
                 }
@@ -163,9 +164,11 @@ public final class PlumeCollision {
             }
             c.lastRayTime = gameTime;
             int best = castRays(c, level, length);
-            if (SublevelRays.keepPrevious(best >= 0, k < found, previousSkipped)) {
-                // A short cast that skipped the ship hit last time missed; that says nothing about the ship, so
-                // keep its cut and retry next tick.
+            // Rays start ORIGIN_OFFSET out from the centroid, so this is comparable with the cut.
+            double hitDistance = best >= 0 ? distances[best] + ORIGIN_OFFSET : Double.POSITIVE_INFINITY;
+            if (SublevelRays.keepPrevious(best >= 0, hitDistance, c.cutTarget, k < found, previousSkipped)) {
+                // A short cast that skipped the ship hit last time found nothing nearer than its cut (a miss, or
+                // the terrain behind it); that says nothing about the ship, so keep its cut and retry next tick.
                 c.rayPending = true;
                 return;
             }

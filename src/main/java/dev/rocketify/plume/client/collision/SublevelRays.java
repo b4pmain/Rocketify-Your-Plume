@@ -89,12 +89,14 @@ public final class SublevelRays {
     }
 
     /**
-     * Whether a cast keeps the previous result instead of its own: it missed, it dropped candidates for lack of
-     * budget, and the sublevel hit last time was among those dropped. Such a miss says nothing about that sublevel,
-     * so taking it would make the cut flicker.
+     * Whether a cast keeps the previous result instead of its own: it dropped candidates for lack of budget, the
+     * sublevel hit last time was among those dropped, and the cast found nothing nearer than the previous cut (it
+     * missed, or hit something farther, such as the terrain behind that sublevel). Such a cast says nothing about
+     * that sublevel, so taking it would make the cut flicker. Distances are along the plume, like the cut.
      */
-    public static boolean keepPrevious(boolean castHit, boolean partial, boolean previousTargetSkipped) {
-        return !castHit && partial && previousTargetSkipped;
+    public static boolean keepPrevious(boolean castHit, double castHitDistance, double previousCutDistance,
+                                       boolean partial, boolean previousTargetSkipped) {
+        return partial && previousTargetSkipped && (!castHit || castHitDistance > previousCutDistance);
     }
 
     /**

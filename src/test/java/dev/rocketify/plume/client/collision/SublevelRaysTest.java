@@ -131,15 +131,33 @@ class SublevelRaysTest {
     }
 
     @Test
-    void keepPreviousOnlyForShortMissThatSkippedThePreviousTarget() {
-        for (int bits = 0; bits < 8; bits++) {
+    void keepPreviousTruthTable() {
+        // castHit, hit nearer than the previous cut (4 vs 6) or farther (9 vs 6), partial, skipped.
+        for (int bits = 0; bits < 16; bits++) {
             boolean castHit = (bits & 1) != 0;
-            boolean partial = (bits & 2) != 0;
-            boolean skipped = (bits & 4) != 0;
-            assertEquals(!castHit && partial && skipped, SublevelRays.keepPrevious(castHit, partial, skipped),
-                    "castHit=" + castHit + " partial=" + partial + " skipped=" + skipped);
+            boolean farther = (bits & 2) != 0;
+            boolean partial = (bits & 4) != 0;
+            boolean skipped = (bits & 8) != 0;
+            double distance = castHit ? (farther ? 9 : 4) : Double.POSITIVE_INFINITY;
+            boolean expected = partial && skipped && (!castHit || farther);
+            assertEquals(expected, SublevelRays.keepPrevious(castHit, distance, 6, partial, skipped),
+                    "castHit=" + castHit + " farther=" + farther + " partial=" + partial + " skipped=" + skipped);
         }
-        assertTrue(SublevelRays.keepPrevious(false, true, true));
+    }
+
+    @Test
+    void keepPreviousWhenStarvedCastMissesOrOnlyHitsFartherTerrain() {
+        // Miss after skipping the ship: keep.
+        assertTrue(SublevelRays.keepPrevious(false, Double.POSITIVE_INFINITY, 6, true, true));
+        // World hit behind the skipped ship (the ground it is parked on): keep.
+        assertTrue(SublevelRays.keepPrevious(true, 8.5, 6, true, true));
+        // World hit nearer than the ship's cut: something came between, apply.
+        assertFalse(SublevelRays.keepPrevious(true, 3, 6, true, true));
+        // Equal distance is not farther: apply.
+        assertFalse(SublevelRays.keepPrevious(true, 6, 6, true, true));
+        // Ship not skipped: always apply, even a farther hit or a miss.
+        assertFalse(SublevelRays.keepPrevious(true, 8.5, 6, true, false));
+        assertFalse(SublevelRays.keepPrevious(false, Double.POSITIVE_INFINITY, 6, false, false));
     }
 
     @Test
