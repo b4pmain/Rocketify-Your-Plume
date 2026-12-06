@@ -155,6 +155,14 @@ public final class RocketifyPlumeRenderer {
             ms.translate(CENTROID.x - pos.getX(), CENTROID.y - pos.getY(), CENTROID.z - pos.getZ());
             ms.mulPose(ROTATION);
             PoseStack.Pose pose = ms.last();
+            // The depth hull is teed from the colour build, so there is no second mesh build for it. The pose is
+            // camera-relative (it already holds any Sable sublevel transform), so the queued positions need only the
+            // stage's camera rotation and projection at flush.
+            PlumeVertexSink depthOut = null;
+            if (depthPassActive()) {
+                DEPTH_QUEUE.setMatrix(pose.pose().get(QUEUE_MATRIX));
+                depthOut = DEPTH_QUEUE;
+            }
             if (deferForShaders) {
                 // Shaderpacks with separateEntityDraws=false (e.g. Solas) flush block entities before deferred1,
                 // which then overwrites colortex0 with sky wherever depthtex0 == 1. Queue the plume and draw it at
@@ -162,14 +170,11 @@ public final class RocketifyPlumeRenderer {
                 PlumeVertexQueue queue = style.cloudTexture() ? DEFERRED_CLOUD : DEFERRED_STREAKS;
                 pose.transformNormal(0f, 1f, 0f, QUEUE_NORMAL);
                 queue.setPose(pose.pose().get(QUEUE_MATRIX), QUEUE_NORMAL.x, QUEUE_NORMAL.y, QUEUE_NORMAL.z);
-                BUILDER.build(shape, lod, time, queue);
+                BUILDER.build(shape, lod, time, queue, depthOut);
             } else {
                 VertexConsumer consumer = buffer.getBuffer(PlumeRenderTypes.get(mode, style.cloudTexture()));
                 SINK.begin(consumer, pose);
-                BUILDER.build(shape, lod, time, SINK);
-            }
-            if (depthPassActive()) {
-                queueDepthHull(shape, lod, time, pose.pose());
+                BUILDER.build(shape, lod, time, SINK, depthOut);
             }
         } finally {
             SINK.end();
@@ -290,16 +295,6 @@ public final class RocketifyPlumeRenderer {
     /** Depth hulls are queued only with a shaderpack active, and never from the shadow pass. */
     private static boolean depthPassActive() {
         return ClientConfig.DEPTH_PASS.get() && IrisCompat.shaderPackInUse() && !IrisCompat.isShadowPass();
-    }
-
-    /**
-     * Queues the plume's outer hull for the late depth pass. {@code pose} is the block-entity pose, which is
-     * camera-relative (it already holds any Sable sublevel transform), so the stored positions need only the
-     * stage's camera rotation and projection at flush.
-     */
-    private static void queueDepthHull(PlumeShape shape, Lod lod, float time, Matrix4f pose) {
-        DEPTH_QUEUE.setMatrix(pose.get(QUEUE_MATRIX));
-        BUILDER.buildDepthHull(shape, lod, time, DEPTH_QUEUE);
     }
 
     /** Drops queued deferred plumes and depth hulls so an aborted frame cannot leak geometry into the next. */

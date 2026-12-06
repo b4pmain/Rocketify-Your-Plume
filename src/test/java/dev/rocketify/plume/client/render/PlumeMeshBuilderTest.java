@@ -501,6 +501,56 @@ class PlumeMeshBuilderTest {
         assertEquals(0, recordDepthHull(shape(PlumeStyle.PLASMA, 0, 0), Lod.NEAR, 0).vertices.size());
     }
 
+    /** Depth tee cases: plain, hit and bent, each for a style with streaks (Plasma) and without (Ion). */
+    private static List<PlumeShape> teeShapes() {
+        List<PlumeShape> shapes = new ArrayList<>();
+        for (PlumeStyle style : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            shapes.add(shape(style, 20, 20));
+            shapes.add(hitShape(style, 20, 9));
+            shapes.add(bent(shape(style, 20, 20)));
+        }
+        return shapes;
+    }
+
+    /** NEAR (sheath is outermost) and FAR (body is outermost); with the shapes above this covers the five cases. */
+    private static final Lod[] TEE_LODS = {Lod.NEAR, Lod.FAR};
+
+    private static String teeCase(PlumeShape s, Lod lod) {
+        return s.style + (s.hit ? " hit " : " ") + (s.bendAngleRad > 0 ? "bent " : "") + lod;
+    }
+
+    @Test
+    void depthTeeMatchesDepthHull() {
+        for (PlumeShape s : teeShapes()) {
+            for (Lod lod : TEE_LODS) {
+                String what = teeCase(s, lod);
+                Recorder colour = new Recorder();
+                Recorder depth = new Recorder();
+                int written = builder.build(s, lod, 2.3f, colour, depth);
+                assertEquals(colour.vertices.size(), written, what + ": build() returns the colour vertex count");
+                List<V> hull = recordDepthHull(s, lod, 2.3f).vertices;
+                assertFalse(hull.isEmpty(), what + ": hull not empty");
+                assertSamePositions(hull, depth.vertices, what + " tee");
+            }
+        }
+    }
+
+    @Test
+    void depthTeeLeavesColourUnchanged() {
+        for (PlumeShape s : teeShapes()) {
+            for (Lod lod : TEE_LODS) {
+                String what = teeCase(s, lod);
+                Recorder withTee = new Recorder();
+                builder.build(s, lod, 2.3f, withTee, new Recorder());
+                Recorder withoutTee = new Recorder();
+                builder.build(s, lod, 2.3f, withoutTee, null);
+                assertEquals(withoutTee.vertices, withTee.vertices, what + ": colour stream with a depth tee");
+                assertEquals(record(s, lod, 2.3f).vertices, withoutTee.vertices,
+                        what + ": a null tee is the 4-argument build");
+            }
+        }
+    }
+
     private static final float BEND_ANGLE = (float) Math.toRadians(60);
 
     private static PlumeShape bent(PlumeShape s) {

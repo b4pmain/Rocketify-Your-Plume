@@ -5,6 +5,7 @@ import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.ProfileKind;
 import dev.rocketify.plume.style.StyleParams;
 import dev.rocketify.plume.style.StyleTable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Builds the plume mesh as quads into a {@link PlumeVertexSink}. Pure geometry, no Minecraft imports.
@@ -15,7 +16,9 @@ import dev.rocketify.plume.style.StyleTable;
  * texture); the streak shell samples u in [0.5, 1) (sparse fast lines). Both halves repeat along v.
  *
  * <p>{@link #buildDepthHull} emits only the outermost shell at the Lod (sheath, or body at FAR) and the splash,
- * with exactly the geometry {@link #build} gives them.
+ * with exactly the geometry {@link #build} gives them. It is the reference for the depth tee: given a depth sink,
+ * {@link #build(PlumeShape, Lod, float, PlumeVertexSink, PlumeVertexSink)} also writes those same vertices, in the
+ * same order, to it while it writes the colour mesh, so the hull costs no second mesh build.
  *
  * <p>Bend: when the shape carries a lateral bend ({@link PlumeShape#bendX}, {@link PlumeShape#bendZ},
  * {@link PlumeShape#bendAngleRad}) and is not hit, every shell ring at fraction t is moved sideways by
@@ -144,6 +147,12 @@ public final class PlumeMeshBuilder {
     // Per-build state, set at the start of build() and cleared at the end.
     private PlumeShape shape;
     private PlumeVertexSink sink;
+    /** Depth tee of this build, or null; the splash is teed to it. */
+    @Nullable
+    private PlumeVertexSink depthSink;
+    /** Depth tee for the shell being emitted: {@link #depthSink} for the outermost shell, otherwise null. */
+    @Nullable
+    private PlumeVertexSink shellTee;
     private float cut;
     private int diamondCount;
     private int pinchCount;
@@ -183,16 +192,31 @@ public final class PlumeMeshBuilder {
 
     /** Writes the plume mesh into {@code out} and returns the number of vertices written. */
     public int build(PlumeShape s, Lod lod, float timeSeconds, PlumeVertexSink out) {
+        return build(s, lod, timeSeconds, out, null);
+    }
+
+    /**
+     * Writes the plume mesh into {@code out} and returns the number of vertices written there. When {@code depthOut}
+     * is non-null it also receives exactly what {@link #buildDepthHull} would write for the same shape and time (the
+     * outermost shell, then the splash), teed from this build; the colour stream is unchanged either way.
+     */
+    public int build(PlumeShape s, Lod lod, float timeSeconds, PlumeVertexSink out, @Nullable PlumeVertexSink depthOut) {
         if (!begin(s, timeSeconds, out)) {
             return 0;
         }
+        depthSink = depthOut;
         StyleParams style = s.style;
+        // At FAR there is no sheath, so the body is the outermost shell.
+        shellTee = lod == Lod.FAR ? depthOut : null;
         int written = bodyShell(lod);
+        shellTee = null;
         if (style.streaks()) {
             written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha() * style.streakAlpha());
         }
         if (lod != Lod.FAR) {
+            shellTee = depthOut;
             written += sheathShell(lod);
+            shellTee = null;
             if (diamondCount > 0) {
                 diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
                 written += diamondVertices;
@@ -231,6 +255,8 @@ public final class PlumeMeshBuilder {
         tailFactorsKey = -1;
         shape = s;
         sink = out;
+        depthSink = null;
+        shellTee = null;
         cut = cutLength;
         double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
         expansionTan = expFactor > 0 ? PlumeMath.expansionTan(expFactor) : 0;
@@ -278,6 +304,8 @@ public final class PlumeMeshBuilder {
     private void end() {
         shape = null;
         sink = null;
+        depthSink = null;
+        shellTee = null;
     }
 
     private float bodyAlpha() {
@@ -499,6 +527,9 @@ public final class PlumeMeshBuilder {
     private void shellVertex(int k, int j, int stride) {
         int i = k * stride + j;
         sink.vertex(gridX[i], ringY[k], gridZ[i], gridArgb[i], columnU[j], ringV[k]);
+        if (shellTee != null) {
+            shellTee.vertex(gridX[i], ringY[k], gridZ[i], gridArgb[i], columnU[j], ringV[k]);
+        }
     }
 
     private int diamonds(StyleParams style, int flickerFrame) {
@@ -654,11 +685,15 @@ public final class PlumeMeshBuilder {
         double lift = splashGridLift[row + j];
         double c = radius * cos[j];
         double s = radius * sin[j];
-        sink.vertex(
-                (float) (c * ax + s * bx + lift * nx),
-                (float) (-cut + c * ay + s * by + lift * ny),
-                (float) (c * az + s * bz + lift * nz),
-                argb, FLOW_U0 + U_SPAN * j / segments, radius / 2 - scroll);
+        float x = (float) (c * ax + s * bx + lift * nx);
+        float y = (float) (-cut + c * ay + s * by + lift * ny);
+        float z = (float) (c * az + s * bz + lift * nz);
+        float u = FLOW_U0 + U_SPAN * j / segments;
+        float v = radius / 2 - scroll;
+        sink.vertex(x, y, z, argb, u, v);
+        if (depthSink != null) {
+            depthSink.vertex(x, y, z, argb, u, v);
+        }
     }
 
     /**
