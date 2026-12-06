@@ -17,6 +17,11 @@ public final class RayBudget {
         remaining = Math.max(0, perTick);
     }
 
+    /** Rays left this tick. */
+    public int remaining() {
+        return remaining;
+    }
+
     /** Takes {@code n} rays if that many remain; otherwise takes nothing and returns false. */
     public boolean tryConsume(int n) {
         if (n < 0 || n > remaining) {

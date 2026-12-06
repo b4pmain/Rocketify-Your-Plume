@@ -2,6 +2,7 @@ package dev.rocketify.plume.client.cluster;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,6 +49,7 @@ class PlumeClusterCollisionTest {
         c.cutTarget = 6;
         c.lastRayTime = 40;
         c.rayPending = false;
+        c.lastHitTarget = new Object();
 
         StubSource second = new StubSource(2);
         c.leader = second;
@@ -56,6 +58,7 @@ class PlumeClusterCollisionTest {
         assertFalse(c.hasResult);
         assertFalse(c.hit);
         assertEquals(Long.MIN_VALUE, c.lastRayTime);
+        assertNull(c.lastHitTarget);
         assertTrue(c.rayPending, "a reset must request a cast on the next budget-permitting tick");
     }
 

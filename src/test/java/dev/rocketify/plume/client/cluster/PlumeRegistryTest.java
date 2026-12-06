@@ -788,6 +788,8 @@ class PlumeRegistryTest {
         before.hnz = 0f;
         before.lastRayTime = 1;
         before.rayPending = false;
+        Object ship = new Object();
+        before.lastHitTarget = ship;
 
         // a's removal swaps b into entry 0, so the rebuild puts b's cluster in pool slot 0.
         a.alive = false;
@@ -806,6 +808,7 @@ class PlumeRegistryTest {
         assertEquals(0f, after.hnz, 0f);
         assertEquals(1, after.lastRayTime);
         assertFalse(after.rayPending);
+        assertSame(ship, after.lastHitTarget, "the previously hit ship stays first in the next cast");
     }
 
     @Test
@@ -819,6 +822,7 @@ class PlumeRegistryTest {
         c.hasResult = true;
         c.hit = true;
         c.cutTarget = 3f;
+        c.lastHitTarget = new Object();
         // a leaves; a brand-new source takes slot 0 and must not inherit a's cut.
         a.alive = false;
         FakeSource fresh = new FakeSource(5, 0, 0);
@@ -828,6 +832,7 @@ class PlumeRegistryTest {
         assertSame(fresh, after.collisionLeader);
         assertFalse(after.hasResult);
         assertFalse(after.hit);
+        assertNull(after.lastHitTarget);
         assertTrue(after.rayPending);
     }
 

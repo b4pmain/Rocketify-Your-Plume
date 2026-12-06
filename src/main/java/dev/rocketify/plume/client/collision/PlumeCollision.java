@@ -9,6 +9,7 @@ import dev.rocketify.plume.client.render.RocketifyPlumeRenderer;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
+import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import java.util.ArrayList;
@@ -39,6 +40,11 @@ import org.slf4j.Logger;
  * coordinates, so a world-space clip passes through it). Sublevels carrying a member of the cluster are skipped.
  * The closest hit over all rays and targets wins; its world normal is brought into the leader's frame and then
  * into plume-local space, matching how the renderer orients the plume.
+ *
+ * <p>A cast pays its world rays first and stays pending when it cannot. It then takes only as many candidates as
+ * half the remaining budget pays for: the sublevel it hit last time first, then the nearest along the axis. A short
+ * cast that misses after skipping that sublevel keeps the previous result and stays pending, so a starved tick does
+ * not make the cut flicker.
  *
  * <p>Scratch vectors, arrays and the candidate list are static and reused; each clip still allocates its
  * {@link ClipContext} and {@link Vec3}s, the candidate query allocates Sable's iterator, and a hit allocates its
@@ -71,6 +77,8 @@ public final class PlumeCollision {
     /** Per ray and target (the main level, then each candidate): hit distance (negative: none) and normal. */
     private static double[] distances = new double[RAYS];
     private static double[] normals = new double[3 * RAYS];
+    /** Per candidate: its sort key while {@link #CANDIDATES} is ordered. Grown, never shrunk. */
+    private static double[] candidateKeys = new double[16];
 
     /** {@code -Drocketify.debugCollision=true}: log the {@link CollisionStats} once a second. Read once. */
     private static final boolean DEBUG = Boolean.getBoolean("rocketify.debugCollision");
@@ -128,21 +136,41 @@ public final class PlumeCollision {
             return;
         }
         try {
-            int candidates = gatherCandidates(c, level, length);
-            if (!RayBudget.INSTANCE.tryConsume(RAYS * (1 + candidates))) {
-                // Keep the previous result and retry next tick.
+            int found = gatherCandidates(c, level, length);
+            // The world rays come first; without them there is no cast, and the previous result stays.
+            if (!RayBudget.INSTANCE.tryConsume(RAYS)) {
                 c.rayPending = true;
                 if (DEBUG) {
                     STATS.refused();
                 }
                 return;
             }
+            int k = SublevelRays.affordableCandidates(RayBudget.INSTANCE.remaining(), RAYS, found);
+            boolean previousSkipped = false;
+            if (k < found) {
+                // Keep the last-hit sublevel and the nearest others; cut from the end, which allocates nothing.
+                orderCandidates(c, found);
+                int previous = indexOf(CANDIDATES, c.lastHitTarget);
+                previousSkipped = previous >= k;
+                while (CANDIDATES.size() > k) {
+                    CANDIDATES.remove(CANDIDATES.size() - 1);
+                }
+            }
+            // Always granted: k candidates cost at most half of what remains.
+            RayBudget.INSTANCE.tryConsume(RAYS * k);
             if (DEBUG) {
-                STATS.cast(candidates);
+                STATS.cast(k);
+            }
+            c.lastRayTime = gameTime;
+            int best = castRays(c, level, length);
+            if (SublevelRays.keepPrevious(best >= 0, k < found, previousSkipped)) {
+                // A short cast that skipped the ship hit last time missed; that says nothing about the ship, so
+                // keep its cut and retry next tick.
+                c.rayPending = true;
+                return;
             }
             c.rayPending = false;
-            c.lastRayTime = gameTime;
-            cast(c, level, be.getBlockPos(), length);
+            applyResult(c, level, be.getBlockPos(), length, best);
         } finally {
             CANDIDATES.clear();
             Arrays.fill(ownSubLevels, null);
@@ -151,8 +179,9 @@ public final class PlumeCollision {
 
     /**
      * Fills {@link #CANDIDATES} with the sublevels whose bounds meet the box the rays sweep, skipping removed ones
-     * and those carrying a member of the cluster, up to as many as one tick's budget can pay for. None when
-     * Sable's clip flag is unavailable: a plot-space clip would then be projected back out by Sable.
+     * and those carrying a member of the cluster, up to as many as one tick's budget can pay for; past that cap
+     * only the sublevel hit last time is still looked for, so it is never lost to the cap. None when Sable's clip
+     * flag is unavailable: a plot-space clip would then be projected back out by Sable.
      *
      * @return the candidate count
      */
@@ -165,15 +194,49 @@ public final class PlumeCollision {
                 BOX);
         CAST_BOX.set(BOX[0], BOX[1], BOX[2], BOX[3], BOX[4], BOX[5]);
         int own = collectOwnSubLevels(c);
+        Object previous = c.lastHitTarget;
+        boolean previousAdded = false;
         for (SubLevel subLevel : Sable.HELPER.getAllIntersecting(level, CAST_BOX)) {
-            if (SublevelRays.accept(subLevel.isRemoved(), indexOf(ownSubLevels, own, subLevel) >= 0)) {
-                CANDIDATES.add(subLevel);
-                if (CANDIDATES.size() == cap) {
+            if (!SublevelRays.accept(subLevel.isRemoved(), indexOf(ownSubLevels, own, subLevel) >= 0)) {
+                continue;
+            }
+            boolean isPrevious = subLevel == previous;
+            if (CANDIDATES.size() >= cap && !isPrevious) {
+                if (previous == null || previousAdded) {
                     break;
                 }
+                continue;
+            }
+            CANDIDATES.add(subLevel);
+            previousAdded |= isPrevious;
+            if (CANDIDATES.size() > cap) {
+                break;
             }
         }
         return CANDIDATES.size();
+    }
+
+    /**
+     * Orders the first {@code n} candidates for the cut that follows: the sublevel hit last time first, then the
+     * rest by how far along the axis their bounds' centre lies from the plume's centroid, nearest first.
+     */
+    private static void orderCandidates(PlumeCluster c, int n) {
+        if (n > candidateKeys.length) {
+            candidateKeys = new double[Math.max(n, candidateKeys.length * 2)];
+        }
+        for (int i = 0; i < n; i++) {
+            SubLevel subLevel = CANDIDATES.get(i);
+            if (subLevel == c.lastHitTarget) {
+                candidateKeys[i] = Double.NEGATIVE_INFINITY;
+                continue;
+            }
+            BoundingBox3dc bounds = subLevel.boundingBox();
+            double mx = (bounds.minX() + bounds.maxX()) * 0.5 - c.cx;
+            double my = (bounds.minY() + bounds.maxY()) * 0.5 - c.cy;
+            double mz = (bounds.minZ() + bounds.maxZ()) * 0.5 - c.cz;
+            candidateKeys[i] = mx * c.ax + my * c.ay + mz * c.az;
+        }
+        SublevelRays.sortByKey(CANDIDATES, candidateKeys, n);
     }
 
     /**
@@ -203,7 +266,26 @@ public final class PlumeCollision {
         return -1;
     }
 
-    private static void cast(PlumeCluster c, Level level, BlockPos pos, double length) {
+    /** Index of {@code subLevel} (by identity) in {@code list}, or -1; -1 for null. */
+    private static int indexOf(ArrayList<SubLevel> list, Object subLevel) {
+        if (subLevel == null) {
+            return -1;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == subLevel) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Casts the rays against the main level and every candidate, filling {@link #distances} and {@link #normals}.
+     *
+     * @return the slot of the closest hit, or -1 when nothing was hit; slot {@code i * targets + t} is ray
+     *         {@code i} against target {@code t} (0 the main level, {@code t > 0} candidate {@code t - 1})
+     */
+    private static int castRays(PlumeCluster c, Level level, double length) {
         // The cluster axis is a unit vector in world space.
         double dx = c.ax;
         double dy = c.ay;
@@ -272,7 +354,20 @@ public final class PlumeCollision {
             }
         }
 
-        int best = closest(distances, RAYS * targets);
+        return closest(distances, RAYS * targets);
+    }
+
+    /**
+     * Writes a cast's result into the cluster: the cut, and on a hit the normal in plume-local space. Remembers
+     * the hit sublevel for the next cast, or forgets it after a world hit or a miss.
+     */
+    private static void applyResult(PlumeCluster c, Level level, BlockPos pos, double length, int best) {
+        int targets = 1 + CANDIDATES.size();
+        int target = best < 0 ? 0 : best % targets;
+        c.lastHitTarget = target == 0 ? null : CANDIDATES.get(target - 1);
+        double dx = c.ax;
+        double dy = c.ay;
+        double dz = c.az;
         if (best < 0) {
             c.hit = false;
             c.cutTarget = (float) length;

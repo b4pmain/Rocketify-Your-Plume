@@ -119,4 +119,45 @@ class SublevelRaysTest {
         assertEquals(1, SublevelRays.maxCandidates(10, 5));
         assertEquals(0, SublevelRays.maxCandidates(3, 5));
     }
+
+    @Test
+    void affordableCandidatesTakeHalfTheRemainder() {
+        assertEquals(25, SublevelRays.affordableCandidates(251, 5, 60));
+        assertEquals(3, SublevelRays.affordableCandidates(30, 5, 10));
+        assertEquals(0, SublevelRays.affordableCandidates(4, 5, 3));
+        assertEquals(0, SublevelRays.affordableCandidates(0, 5, 0));
+        // Never more than were found.
+        assertEquals(2, SublevelRays.affordableCandidates(251, 5, 2));
+    }
+
+    @Test
+    void keepPreviousOnlyForShortMissThatSkippedThePreviousTarget() {
+        for (int bits = 0; bits < 8; bits++) {
+            boolean castHit = (bits & 1) != 0;
+            boolean partial = (bits & 2) != 0;
+            boolean skipped = (bits & 4) != 0;
+            assertEquals(!castHit && partial && skipped, SublevelRays.keepPrevious(castHit, partial, skipped),
+                    "castHit=" + castHit + " partial=" + partial + " skipped=" + skipped);
+        }
+        assertTrue(SublevelRays.keepPrevious(false, true, true));
+    }
+
+    @Test
+    void sortByKeyOrdersInPlaceAndIsStable() {
+        java.util.ArrayList<String> items = new java.util.ArrayList<>(java.util.List.of("a", "b", "c", "d", "e"));
+        double[] keys = {3, Double.NEGATIVE_INFINITY, 1, -2, 1};
+        SublevelRays.sortByKey(items, keys, 5);
+        assertEquals(java.util.List.of("b", "d", "c", "e", "a"), items);
+        assertEquals(Double.NEGATIVE_INFINITY, keys[0]);
+        assertEquals(-2, keys[1]);
+        assertEquals(3, keys[4]);
+    }
+
+    @Test
+    void sortByKeyLeavesTailAlone() {
+        java.util.ArrayList<String> items = new java.util.ArrayList<>(java.util.List.of("a", "b", "z"));
+        double[] keys = {2, 1, 0};
+        SublevelRays.sortByKey(items, keys, 2);
+        assertEquals(java.util.List.of("b", "a", "z"), items);
+    }
 }

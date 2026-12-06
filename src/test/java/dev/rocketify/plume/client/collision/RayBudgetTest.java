@@ -115,4 +115,17 @@ class RayBudgetTest {
         assertFalse(RayBudget.shouldCast(true, 8, 8, 0, 5));
         assertFalse(RayBudget.shouldCast(false, 8, 8, 0, 5));
     }
+
+    @Test
+    void remainingTracksConsumption() {
+        RayBudget budget = new RayBudget();
+        budget.reset(12);
+        assertEquals(12, budget.remaining());
+        assertTrue(budget.tryConsume(5));
+        assertEquals(7, budget.remaining());
+        assertFalse(budget.tryConsume(8));
+        assertEquals(7, budget.remaining());
+        budget.reset(-3);
+        assertEquals(0, budget.remaining());
+    }
 }

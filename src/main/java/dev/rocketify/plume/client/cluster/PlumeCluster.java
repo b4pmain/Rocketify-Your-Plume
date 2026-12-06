@@ -96,6 +96,11 @@ public final class PlumeCluster {
     public boolean rayPending;
     /** The leader the collision state belongs to. */
     public PlumeSource collisionLeader;
+    /**
+     * The sublevel the last cast hit (by identity), or null after a world hit or a miss. The next cast tries it
+     * first. Typed as Object so this class stays free of Sable types.
+     */
+    public Object lastHitTarget;
 
     /** Member {@code i}, for {@code 0 <= i < count}; the leader is among them. */
     public PlumeSource member(int i) {
@@ -122,6 +127,7 @@ public final class PlumeCluster {
         lastRayTime = Long.MIN_VALUE;
         rayPending = false;
         collisionLeader = null;
+        lastHitTarget = null;
     }
 
     /**

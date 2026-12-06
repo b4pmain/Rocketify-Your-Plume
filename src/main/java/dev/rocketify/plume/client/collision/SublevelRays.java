@@ -1,6 +1,7 @@
 package dev.rocketify.plume.client.collision;
 
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import java.util.List;
 import org.joml.Vector3d;
 
 /**
@@ -72,10 +73,46 @@ public final class SublevelRays {
     }
 
     /**
-     * Most candidate sublevels one cast may take. A cast reserves {@code raysPerTarget} rays for the world plus as
-     * many per candidate, all at once, so the total must fit in one tick's budget or it could never be granted.
+     * Most candidate sublevels one cast gathers before ordering: as many as one tick's whole budget could pay for
+     * after the world rays. The cast then keeps only {@link #affordableCandidates} of them.
      */
     public static int maxCandidates(int raysPerTick, int raysPerTarget) {
         return Math.max(0, raysPerTick / raysPerTarget - 1);
+    }
+
+    /**
+     * How many of the {@code found} candidates a cast takes once its world rays are paid: as many as half the
+     * remaining budget pays for at {@code raysPerTarget} each, so one cast never drains the tick for the others.
+     */
+    public static int affordableCandidates(int remainingAfterWorld, int raysPerTarget, int found) {
+        return Math.max(0, Math.min(found, (remainingAfterWorld / 2) / raysPerTarget));
+    }
+
+    /**
+     * Whether a cast keeps the previous result instead of its own: it missed, it dropped candidates for lack of
+     * budget, and the sublevel hit last time was among those dropped. Such a miss says nothing about that sublevel,
+     * so taking it would make the cut flicker.
+     */
+    public static boolean keepPrevious(boolean castHit, boolean partial, boolean previousTargetSkipped) {
+        return !castHit && partial && previousTargetSkipped;
+    }
+
+    /**
+     * Sorts the first {@code n} items ascending by {@code keys} (one per item, moved along with it), in place and
+     * stable: an insertion sort, which allocates nothing and suits the few candidates a cast has.
+     */
+    public static <T> void sortByKey(List<T> items, double[] keys, int n) {
+        for (int i = 1; i < n; i++) {
+            T item = items.get(i);
+            double key = keys[i];
+            int j = i - 1;
+            while (j >= 0 && keys[j] > key) {
+                items.set(j + 1, items.get(j));
+                keys[j + 1] = keys[j];
+                j--;
+            }
+            items.set(j + 1, item);
+            keys[j + 1] = key;
+        }
     }
 }

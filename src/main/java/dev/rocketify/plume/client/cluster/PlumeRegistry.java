@@ -86,6 +86,7 @@ public final class PlumeRegistry {
     private long[] oldRayTime = new long[INITIAL_CAPACITY];
     private boolean[] oldRayPending = new boolean[INITIAL_CAPACITY];
     private PlumeSource[] oldCollisionLeader = new PlumeSource[INITIAL_CAPACITY];
+    private Object[] oldLastHitTarget = new Object[INITIAL_CAPACITY];
     private int[] leaderEntry = new int[INITIAL_CAPACITY];
     private int[] anyEntry = new int[INITIAL_CAPACITY];
 
@@ -257,6 +258,7 @@ public final class PlumeRegistry {
                 oldRayTime[i] = prev.lastRayTime;
                 oldRayPending[i] = prev.rayPending;
                 oldCollisionLeader[i] = prev.collisionLeader;
+                oldLastHitTarget[i] = prev.lastHitTarget;
             }
             entry.clusterIndex = clusterIds[i];
         }
@@ -271,6 +273,7 @@ public final class PlumeRegistry {
         clusterCount = total;
         // Drop the source references the scratch holds, so a removed source is not kept alive by it.
         Arrays.fill(oldCollisionLeader, 0, n, null);
+        Arrays.fill(oldLastHitTarget, 0, n, null);
     }
 
     /**
@@ -321,6 +324,7 @@ public final class PlumeRegistry {
                 cluster.lastRayTime = oldRayTime[lead];
                 cluster.rayPending = oldRayPending[lead];
                 cluster.collisionLeader = oldCollisionLeader[lead];
+                cluster.lastHitTarget = oldLastHitTarget[lead];
             } else {
                 cluster.resetCollision();
             }
@@ -513,6 +517,7 @@ public final class PlumeRegistry {
         oldRayTime = new long[capacity];
         oldRayPending = new boolean[capacity];
         oldCollisionLeader = new PlumeSource[capacity];
+        oldLastHitTarget = new Object[capacity];
         leaderEntry = new int[capacity];
         anyEntry = new int[capacity];
     }
