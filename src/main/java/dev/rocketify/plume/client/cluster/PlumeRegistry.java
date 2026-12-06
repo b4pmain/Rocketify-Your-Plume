@@ -73,6 +73,7 @@ public final class PlumeRegistry {
     private float[] oldBendX = new float[INITIAL_CAPACITY];
     private float[] oldBendY = new float[INITIAL_CAPACITY];
     private float[] oldBendZ = new float[INITIAL_CAPACITY];
+    private byte[] oldLod = new byte[INITIAL_CAPACITY];
     private int[] leaderEntry = new int[INITIAL_CAPACITY];
     private int[] anyEntry = new int[INITIAL_CAPACITY];
 
@@ -220,6 +221,7 @@ public final class PlumeRegistry {
                 oldBendX[i] = clusters[old].bendX;
                 oldBendY[i] = clusters[old].bendY;
                 oldBendZ[i] = clusters[old].bendZ;
+                oldLod[i] = clusters[old].lastLod;
             }
             entry.clusterIndex = clusterIds[i];
         }
@@ -260,6 +262,7 @@ public final class PlumeRegistry {
                 clusters[c].bendX = oldBendX[from];
                 clusters[c].bendY = oldBendY[from];
                 clusters[c].bendZ = oldBendZ[from];
+                clusters[c].lastLod = oldLod[from];
             } else {
                 clusters[c].resetDrawn();
             }
@@ -440,6 +443,7 @@ public final class PlumeRegistry {
         oldBendX = new float[capacity];
         oldBendY = new float[capacity];
         oldBendZ = new float[capacity];
+        oldLod = new byte[capacity];
         leaderEntry = new int[capacity];
         anyEntry = new int[capacity];
     }

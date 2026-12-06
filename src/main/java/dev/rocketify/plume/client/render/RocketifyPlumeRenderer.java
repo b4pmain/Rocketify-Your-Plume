@@ -142,7 +142,15 @@ public final class RocketifyPlumeRenderer {
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
         applyBend(shape);
 
-        Lod lod = Lod.forDistance(Math.sqrt(distanceSqr), ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get());
+        // Coarsen-only by on-screen size: never finer than plain distance would give, with hysteresis against popping.
+        double distance = Math.sqrt(distanceSqr);
+        double lodNear = ClientConfig.LOD_NEAR.get();
+        double lodFar = ClientConfig.LOD_FAR.get();
+        Lod lod = Lod.coarser(
+                Lod.select(Lod.effectiveDistance(distance, shape.length, shape.baseRadius), lodNear, lodFar,
+                        cluster.lastLod),
+                Lod.forDistance(distance, lodNear, lodFar));
+        cluster.lastLod = (byte) lod.ordinal();
         float time = ((level.getGameTime() % TIME_WRAP_TICKS) + partialTicks) / 20f;
 
         ClientConfig.RenderMode mode = ClientConfig.RENDER_MODE.get();

@@ -26,4 +26,44 @@ public enum Lod {
         }
         return d <= far ? MID : FAR;
     }
+
+    /** Plume size, in blocks, at which on-screen size equals that of a reference plume at the same distance. */
+    static final double REF = 20;
+    /** Smallest size used, so a tiny plume cannot divide the distance into nothing. */
+    static final double REF_MIN = 2;
+    /** Hysteresis: a boundary moves out by this fraction while the previous LOD is on its finer side, and in by it otherwise. */
+    static final double HYSTERESIS = 0.1;
+
+    /** Distance scaled by apparent size: a plume smaller than {@link #REF} reads as farther away. */
+    public static double effectiveDistance(double d, double length, double baseRadius) {
+        double size = Math.max(REF_MIN, Math.max(length, 4 * baseRadius));
+        return d * REF / size;
+    }
+
+    /**
+     * Like {@link #forDistance} but sticky: boundary i (0 = NEAR/MID at {@code near}, 1 = MID/FAR at {@code far}) is
+     * pushed out by {@link #HYSTERESIS} when {@code previousOrdinal} is on its finer side and pulled in otherwise.
+     * A negative previous ordinal means none, giving plain {@link #forDistance}.
+     */
+    public static Lod select(double dEff, double near, double far, int previousOrdinal) {
+        if (previousOrdinal < 0) {
+            return forDistance(dEff, near, far);
+        }
+        if (near > far) {
+            double tmp = near;
+            near = far;
+            far = tmp;
+        }
+        near *= previousOrdinal <= 0 ? 1 + HYSTERESIS : 1 - HYSTERESIS;
+        far *= previousOrdinal <= 1 ? 1 + HYSTERESIS : 1 - HYSTERESIS;
+        if (dEff <= near) {
+            return NEAR;
+        }
+        return dEff <= far ? MID : FAR;
+    }
+
+    /** The coarser (higher ordinal) of two levels. */
+    public static Lod coarser(Lod a, Lod b) {
+        return a.ordinal() >= b.ordinal() ? a : b;
+    }
 }

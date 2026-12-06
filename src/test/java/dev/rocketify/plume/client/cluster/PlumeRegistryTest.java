@@ -559,6 +559,23 @@ class PlumeRegistryTest {
     }
 
     @Test
+    void lastLodSurvivesTicksAndRebuild() {
+        PlumeRegistry registry = registry();
+        FakeSource[] s = twoByTwo(registry);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(s[0]);
+        assertEquals(-1, c.lastLod);
+        c.lastLod = 1;
+        registry.tick(2);
+        registry.tick(3);
+        assertEquals(1, registry.clusterFor(s[0]).lastLod);
+        // A rebuild with the same leader keeps it too.
+        registry.tick(REBUILD_TICKS);
+        assertSame(s[3], registry.clusterFor(s[0]).leader);
+        assertEquals(1, registry.clusterFor(s[0]).lastLod);
+    }
+
+    @Test
     void splitInheritsFromLeadersPreviousCluster() {
         PlumeRegistry registry = registry();
         FakeSource[] s = acrossFrames(registry, 9);

@@ -69,6 +69,11 @@ public final class PlumeCluster {
     public float bendX;
     public float bendY;
     public float bendZ;
+    /**
+     * Ordinal of the LOD last drawn, for hysteresis; -1 before the first frame. Cleared by {@link #resetDrawn()} only,
+     * never by {@link #reset()} (which runs every tick).
+     */
+    public byte lastLod = -1;
 
     // Collision state, kept across ticks.
     /** Distance from the centroid to the nearest hit, or the full length when nothing was hit. */
@@ -143,6 +148,7 @@ public final class PlumeCluster {
         bendX = 0;
         bendY = 0;
         bendZ = 0;
+        lastLod = -1;
     }
 
     /** Clears the per-tick aggregates; the collision and drawn state are kept. */
