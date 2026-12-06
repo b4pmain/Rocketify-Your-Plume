@@ -551,6 +551,65 @@ class PlumeMeshBuilderTest {
         }
     }
 
+    @Test
+    void fadedPlumeWritesNothing() {
+        for (boolean hit : new boolean[] {false, true}) {
+            PlumeShape s = hit ? hitShape(PlumeStyle.PLASMA, 20, 9) : shape(PlumeStyle.PLASMA, 20, 20);
+            s.brightness = 0.001f;
+            for (Lod lod : Lod.values()) {
+                Recorder colour = new Recorder();
+                Recorder depth = new Recorder();
+                assertEquals(0, builder.build(s, lod, 2.3f, colour, depth), "hit=" + hit + " " + lod);
+                assertTrue(colour.vertices.isEmpty(), "hit=" + hit + " " + lod + " colour");
+                assertTrue(depth.vertices.isEmpty(), "hit=" + hit + " " + lod + " depth tee");
+                assertTrue(recordDepthHull(s, lod, 2.3f).vertices.isEmpty(), "hit=" + hit + " " + lod + " hull");
+            }
+        }
+    }
+
+    @Test
+    void invisibleSheathSkipped() {
+        PlumeShape s = shape(PlumeStyle.ION, 20, 20);
+        List<V> full = record(s, Lod.NEAR, 2.3f).vertices;
+        assertEquals(2 * shellVertices(Lod.NEAR), full.size(), "Ion at full brightness: body + sheath");
+        s.brightness = 0.006f;
+        Recorder colour = new Recorder();
+        Recorder depth = new Recorder();
+        int written = builder.build(s, Lod.NEAR, 2.3f, colour, depth);
+        assertEquals(shellVertices(Lod.NEAR), written, "only the body shell is drawn");
+        assertEquals(shellVertices(Lod.NEAR), colour.vertices.size());
+        assertTrue(colour.vertices.stream().anyMatch(v -> v.alpha() > 0), "the body is visible");
+        assertEquals(shellVertices(Lod.NEAR), depth.vertices.size(), "the depth tee still holds the full sheath");
+        assertSamePositions(shellSlice(full, Lod.NEAR, 1), depth.vertices, "sheath positions");
+        assertSamePositions(recordDepthHull(s, Lod.NEAR, 2.3f).vertices, depth.vertices, "tee vs hull");
+    }
+
+    @Test
+    void skippedPartsDoNotDisturbLaterShells() {
+        // A skipped body must leave the streak shell with correct tail factors, whatever the builder drew before.
+        float[] brightnesses = {0.001f, 0.002f, 0.004f, 0.006f, 0.01f, 0.03f};
+        for (PlumeStyle style : PlumeStyle.values()) {
+            for (Lod lod : Lod.values()) {
+                for (float b : brightnesses) {
+                    PlumeShape s = hitShape(style, 20, 9);
+                    s.brightness = b;
+                    PlumeShape warm = hitShape(style, 20, 9);
+                    builder.build(warm, lod, 2.3f, new Recorder());
+                    Recorder reused = new Recorder();
+                    Recorder reusedDepth = new Recorder();
+                    builder.build(s, lod, 2.3f, reused, reusedDepth);
+                    Recorder fresh = new Recorder();
+                    Recorder freshDepth = new Recorder();
+                    new PlumeMeshBuilder().build(s, lod, 2.3f, fresh, freshDepth);
+                    String what = style + " " + lod + " brightness " + b;
+                    assertEquals(fresh.vertices, reused.vertices, what + " colour");
+                    assertEquals(freshDepth.vertices, reusedDepth.vertices, what + " depth");
+                    assertSamePositions(recordDepthHull(s, lod, 2.3f).vertices, reusedDepth.vertices, what + " hull");
+                }
+            }
+        }
+    }
+
     private static final float BEND_ANGLE = (float) Math.toRadians(60);
 
     private static PlumeShape bent(PlumeShape s) {

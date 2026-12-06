@@ -169,6 +169,7 @@ public final class PlumeMeshBuilder {
     private double diamondExpansionFade;
     // Per-shell state, set by shell().
     private int shellKind;
+    private float shellJitterAmp;
     private int jitterKey;
     private int shellArgb;
     private float shellU0;
@@ -206,26 +207,38 @@ public final class PlumeMeshBuilder {
         }
         depthSink = depthOut;
         StyleParams style = s.style;
+        boolean far = lod == Lod.FAR;
         // At FAR there is no sheath, so the body is the outermost shell.
-        shellTee = lod == Lod.FAR ? depthOut : null;
+        shellTee = far ? depthOut : null;
         int written = bodyShell(lod);
         shellTee = null;
+        // A skipped outermost shell is still written to the depth tee, below, once anything else is known to draw.
+        boolean outerSkipped = far && written == 0;
         if (style.streaks()) {
             written += shell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha() * style.streakAlpha());
         }
-        if (lod != Lod.FAR) {
+        if (!far) {
             shellTee = depthOut;
-            written += sheathShell(lod);
+            int sheath = sheathShell(lod);
             shellTee = null;
-            if (diamondCount > 0) {
+            outerSkipped = sheath == 0;
+            written += sheath;
+            if (diamondCount > 0 && diamondsVisible(style)) {
                 diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
                 written += diamondVertices;
             }
         }
-        if (style.diamonds()) {
+        if (glowVisible(style)) {
             written += nozzleGlow(lod);
         }
-        written += splashIfHit(lod);
+        boolean splashOn = splashVisible();
+        if (outerSkipped && depthOut != null && (written > 0 || splashOn)) {
+            prepareOuterShell(lod);
+            emitShellTo(depthOut, lod);
+        }
+        if (splashOn) {
+            written += splash(lod);
+        }
         end();
         return written;
     }
@@ -233,13 +246,23 @@ public final class PlumeMeshBuilder {
     /**
      * Writes only the outermost shell drawn at this Lod (the sheath, or the body at FAR) plus the splash when the
      * plume hits, with the same geometry as {@link #build} for the same shape and time. Returns the vertex count.
+     * Like the build, it writes nothing when no part of the plume would draw; when some other part draws, it writes
+     * the outermost shell even if that shell's own colour is invisible.
      */
     public int buildDepthHull(PlumeShape s, Lod lod, float timeSeconds, PlumeVertexSink out) {
         if (!begin(s, timeSeconds, out)) {
             return 0;
         }
-        int written = lod == Lod.FAR ? bodyShell(lod) : sheathShell(lod);
-        written += splashIfHit(lod);
+        boolean splashOn = splashVisible();
+        if (!prepareOuterShell(lod) && !splashOn && !othersVisible(lod)) {
+            end();
+            return 0;
+        }
+        prepareOuterShell(lod); // othersVisible may have reused the shell scratch
+        int written = emitShell(lod);
+        if (splashOn) {
+            written += splash(lod);
+        }
         end();
         return written;
     }
@@ -320,14 +343,92 @@ public final class PlumeMeshBuilder {
         return shell(lod, SHELL_SHEATH, SHEATH_RADIUS, shape.style.sheathArgb(), bodyAlpha() * SHEATH_ALPHA);
     }
 
-    private int splashIfHit(Lod lod) {
-        if (!shape.hit || shape.splashRadius <= 0) {
-            return 0;
-        }
-        // Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1.
+    private boolean prepareOuterShell(Lod lod) {
+        return lod == Lod.FAR
+                ? prepareShell(lod, SHELL_BODY, 1f, shape.style.bodyArgb(), bodyAlpha())
+                : prepareShell(lod, SHELL_SHEATH, SHEATH_RADIUS, shape.style.sheathArgb(), bodyAlpha() * SHEATH_ALPHA);
+    }
+
+    /** Whether any part but the outermost shell and the splash would draw. Clobbers the shell scratch. */
+    private boolean othersVisible(Lod lod) {
         StyleParams style = shape.style;
-        float splashScale = Math.min(1f, style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
-        return splash(lod, style.bodyArgb(), splashScale * shape.brightness);
+        if (lod == Lod.FAR) {
+            return style.streaks() && prepareStreak(lod) || glowVisible(style);
+        }
+        return prepareShell(lod, SHELL_BODY, 1f, style.bodyArgb(), bodyAlpha())
+                || style.streaks() && prepareStreak(lod)
+                || diamondCount > 0 && diamondsVisible(style)
+                || glowVisible(style);
+    }
+
+    private boolean prepareStreak(Lod lod) {
+        StyleParams style = shape.style;
+        return prepareShell(lod, SHELL_STREAK, STREAK_RADIUS, style.streakArgbA(), bodyAlpha() * style.streakAlpha());
+    }
+
+    /**
+     * A part is skipped when every vertex would get alpha byte 0. {@code maxAlphaByte} is the largest alpha byte of
+     * any colour the part can use, {@code maxAlpha} the largest alpha factor; both are upper bounds, and this rounds
+     * exactly as {@link #withAlpha} does, so a part that could draw even one visible vertex is never skipped.
+     */
+    private static boolean invisible(int maxAlphaByte, float maxAlpha) {
+        float a = Math.max(0f, Math.min(1f, maxAlpha));
+        return Math.round(maxAlphaByte * a) == 0;
+    }
+
+    /** Largest alpha byte among the colours the shell can use. */
+    private static int shellMaxAlphaByte(StyleParams style, int kind, int argb) {
+        int max = argb >>> 24;
+        if (kind == SHELL_STREAK) {
+            return Math.max(max, Math.max(style.streakArgbB() >>> 24, style.streakArgbC() >>> 24));
+        }
+        if (style.axialGradient()) {
+            // The gradient and, for the sheath, its lerp towards the sheath colour stay between these endpoints.
+            max = Math.max(max, Math.max(style.nozzleArgb() >>> 24, Math.max(style.midArgb() >>> 24, style.tailArgb() >>> 24)));
+            if (kind == SHELL_SHEATH) {
+                max = Math.max(max, style.sheathArgb() >>> 24);
+            }
+        }
+        return max;
+    }
+
+    private boolean diamondsVisible(StyleParams style) {
+        int equatorArgb = lerpArgb(style.diamondArgb(), style.fringeArgb(), FRINGE_BLEND);
+        float maxAlpha = 0f;
+        for (int i = 0; i < diamondCount; i++) {
+            // The flicker factor is at most 1.
+            maxAlpha = Math.max(maxAlpha, (float) diamondAlpha[i] * shape.brightness);
+        }
+        return !invisible(Math.max(style.diamondArgb() >>> 24, equatorArgb >>> 24), maxAlpha);
+    }
+
+    private boolean glowVisible(StyleParams style) {
+        return style.diamonds() && !invisible(255, Math.min(1f, shape.brightness));
+    }
+
+    /** Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1. */
+    private float splashAlphaScale() {
+        float splashScale = Math.min(1f, shape.style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
+        return splashScale * shape.brightness;
+    }
+
+    private boolean splashVisible() {
+        if (!shape.hit || shape.splashRadius <= 0) {
+            return false;
+        }
+        StyleParams style = shape.style;
+        int argb = style.bodyArgb();
+        int maxByte = Math.max(argb >>> 24, Math.max(hotCoreArgb(style, argb) >>> 24, outerFireArgb(style, argb) >>> 24));
+        // SPLASH_ALPHA[0] is its largest entry.
+        return !invisible(maxByte, SPLASH_ALPHA[0] * splashAlphaScale());
+    }
+
+    private static int hotCoreArgb(StyleParams style, int argb) {
+        return style.diamondArgb() != 0 ? lerpArgb(argb, style.diamondArgb(), 0.45f) : argb;
+    }
+
+    private static int outerFireArgb(StyleParams style, int argb) {
+        return style.fringeArgb() != 0 ? lerpArgb(argb, style.fringeArgb(), 0.4f) : argb;
     }
 
     /**
@@ -336,8 +437,15 @@ public final class PlumeMeshBuilder {
      * values are hoisted out of the grid with their exact float expressions, so the stream is bit-for-bit the same.
      */
     private int shell(Lod lod, int kind, float radiusMul, int argb, float alpha) {
+        return prepareShell(lod, kind, radiusMul, argb, alpha) ? emitShell(lod) : 0;
+    }
+
+    /**
+     * Sets the shell state and the per-ring values for one shell; true when some vertex of it could draw at a
+     * non-zero alpha. Leaves the tail factor cache alone, so a skipped shell cannot leave it half filled.
+     */
+    private boolean prepareShell(Lod lod, int kind, float radiusMul, int argb, float alpha) {
         int rings = lod.rings;
-        int segments = lod.segments;
         StyleParams style = shape.style;
         shellKind = kind;
         // The streak shell follows the body's tail jitter and noise, so it stays inside the body.
@@ -350,7 +458,7 @@ public final class PlumeMeshBuilder {
                 : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START);
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
-        float jitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
+        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
         // Left prefix of the whip magnitude; the ring multiplies it by ramp twice, in the 0.6.6 order.
         float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul;
         for (int k = 0; k < rings; k++) {
@@ -372,11 +480,25 @@ public final class PlumeMeshBuilder {
             ringTail(k, t, chaosStart, whipPrefix);
             ringColour(k, t);
         }
+        // Later factors (tail noise, streak pulse or line) are at most 1 and float multiplication is monotone, so
+        // the largest ring alpha, times the streak tail boost where there is one, bounds every vertex.
+        float maxAlpha = 0f;
+        for (int k = 0; k < rings; k++) {
+            float ring = ringAlpha[k];
+            maxAlpha = Math.max(maxAlpha, kind == SHELL_STREAK ? ring * ringBoostAlpha[k] : ring);
+        }
+        return !invisible(shellMaxAlphaByte(style, kind, argb), maxAlpha);
+    }
+
+    /** Emits the shell last set up by {@link #prepareShell}: its grid, then its quads in the 0.6.6 order. */
+    private int emitShell(Lod lod) {
+        int rings = lod.rings;
+        int segments = lod.segments;
         for (int j = 0; j <= segments; j++) {
             columnU[j] = shellU0 + U_SPAN * j / segments;
         }
         if (tailFactorsKey != jitterKey) {
-            fillTailFactors(rings, segments, jitterAmp);
+            fillTailFactors(rings, segments, shellJitterAmp);
         }
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
@@ -391,6 +513,17 @@ public final class PlumeMeshBuilder {
             }
         }
         return (rings - 1) * segments * 4;
+    }
+
+    /** Emits the prepared shell to {@code target} alone: no colour sink, no tee. */
+    private void emitShellTo(PlumeVertexSink target, Lod lod) {
+        PlumeVertexSink savedSink = sink;
+        PlumeVertexSink savedTee = shellTee;
+        sink = target;
+        shellTee = null;
+        emitShell(lod);
+        sink = savedSink;
+        shellTee = savedTee;
     }
 
     /** Per ring tail state: whether the ring is in the chaotic tail, its ramp and its lateral whip. */
@@ -591,7 +724,9 @@ public final class PlumeMeshBuilder {
         return written;
     }
 
-    private int splash(Lod lod, int argb, float alphaScale) {
+    private int splash(Lod lod) {
+        int argb = shape.style.bodyArgb();
+        float alphaScale = splashAlphaScale();
         double nx = shape.nx;
         double ny = shape.ny;
         double nz = shape.nz;
@@ -628,8 +763,8 @@ public final class PlumeMeshBuilder {
         int segments = lod.segments;
         float[] cos = COS[lod.ordinal()];
         float[] sin = SIN[lod.ordinal()];
-        int hotCoreArgb = shape.style.diamondArgb() != 0 ? lerpArgb(argb, shape.style.diamondArgb(), 0.45f) : argb;
-        int outerFireArgb = shape.style.fringeArgb() != 0 ? lerpArgb(argb, shape.style.fringeArgb(), 0.4f) : argb;
+        int hotCoreArgb = hotCoreArgb(shape.style, argb);
+        int outerFireArgb = outerFireArgb(shape.style, argb);
         fillSplashGrid(segments);
         int stride = segments + 1;
         for (int band = 0; band < SPLASH_ALPHA.length - 1; band++) {
