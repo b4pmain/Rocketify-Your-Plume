@@ -406,20 +406,59 @@ class PlumeMeshBuilderTest {
         }
         assertTrue(maxDeviation > 0.12, "tail jitter exceeds the old 12%: " + maxDeviation);
 
-        // jitterFrame = floor(time x 10): fixed within a 2-tick (0.1 s) window, new in the next.
-        List<V> a = ionBody(1.01f);
-        List<V> b = ionBody(1.09f);
-        List<V> c = ionBody(1.11f);
+        // The jitter blends between frames at 12/s, so inside one frame it moves smoothly, never by a jump. Over
+        // dt = 1 ms, frac moves 0.012; smoothstep's slope is at most 1.5 and the variance-preserving blend's slope
+        // in s is at most 3, so h moves at most 4.5 x 0.012 and the ratio at most 2 x JITTER x 4.5 x 0.012.
+        List<V> a = ionBody(1.0100f);
+        List<V> b = ionBody(1.0110f);
+        List<V> c = ionBody(1.31f);
+        double maxStep = 2 * 0.20 * 4.5 * 0.012 + 1e-4;
+        boolean moves = false;
         boolean differs = false;
         for (int i = 0; i < a.size(); i++) {
-            assertEquals(a.get(i).x(), b.get(i).x(), 1e-6);
-            assertEquals(a.get(i).z(), b.get(i).z(), 1e-6);
-            assertEquals(a.get(i).argb(), b.get(i).argb());
+            double t = -a.get(i).y() / 20.0;
+            double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
+            double step = Math.abs(a.get(i).radial() - b.get(i).radial()) / unjittered;
+            assertTrue(step <= maxStep, "jitter step " + step + " at t=" + t);
+            if (step > 1e-6) {
+                moves = true;
+            }
             if (Math.abs(a.get(i).radial() - c.get(i).radial()) > 1e-5) {
                 differs = true;
             }
         }
+        assertTrue(moves, "jitter moves inside one frame");
         assertTrue(differs, "jitter changes across windows");
+    }
+
+    @Test
+    void flutterContinuousAcrossStep() {
+        PlumeShape s = shape(PlumeStyle.METHALOX, 20, 20);
+        s.power = 1;
+        float stepTime = 100 / 24f;
+        List<V> before = record(s, Lod.NEAR, stepTime - 1e-4f).vertices;
+        List<V> after = record(s, Lod.NEAR, stepTime + 1e-4f).vertices;
+        assertEquals(before.size(), after.size());
+        double maxMove = 0;
+        for (int i = 0; i < before.size(); i++) {
+            V p = before.get(i);
+            V q = after.get(i);
+            double dx = p.x() - q.x(), dy = p.y() - q.y(), dz = p.z() - q.z();
+            maxMove = Math.max(maxMove, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        }
+        assertTrue(maxMove < 0.02, "a vertex jumps " + maxMove + " blocks across the jitter step");
+    }
+
+    @Test
+    void smoothedFactorsNeverExceedOne() {
+        // Task 3's zero-alpha skip bounds assume these per-vertex factors stay at or below 1 for every hash value.
+        float pMax = PlumeMath.smoothNoise(0x1.fffffep-1f, 0x1.fffffep-1f, 0.5f);
+        for (float p : new float[] {pMax, 0x1.fffffep-1f, PlumeMath.smoothNoise(0.9999f, 0x1.fffffep-1f, 0.3f)}) {
+            assertTrue(0.85f + 0.15f * p <= 1f, "diamond flicker");
+            assertTrue(0.55f + 0.45f * p <= 1f, "streak pulse");
+            assertTrue(0.6f + 0.4f * p <= 1f, "streak line");
+            assertTrue(1f - 1f * (1f - 0.4f) * (1f - p) <= 1f, "tail noise");
+        }
     }
 
     @Test

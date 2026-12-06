@@ -253,6 +253,25 @@ public final class PlumeMath {
         return BEND_TAIL_START;
     }
 
+    /** Largest float below 1: the top of a {@code [0, 1)} hash. */
+    private static final double BELOW_ONE = 0x1.fffffep-1f;
+
+    /**
+     * Blends two hashes in [0, 1) from consecutive frames, keeping their spread: {@code s} is the smoothstep of
+     * {@code frac} (clamped to [0, 1]), and the result is
+     * {@code 0.5 + ((h0 - 0.5)(1 - s) + (h1 - 0.5)s) / sqrt((1 - s)^2 + s^2)} clamped to [0, 1). A plain lerp would
+     * shrink the spread by up to 1/sqrt(2) mid-frame; the divisor keeps the variance of independent hashes constant.
+     * frac 0 gives exactly h0 and frac 1 exactly h1.
+     */
+    public static float smoothNoise(float h0, float h1, float frac) {
+        double f = clamp(frac, 0, 1);
+        double s = f * f * (3 - 2 * f);
+        double w0 = 1 - s;
+        double v = 0.5 + ((h0 - 0.5) * w0 + (h1 - 0.5) * s) / Math.sqrt(w0 * w0 + s * s);
+        // BELOW_ONE is a float, so the clamped value never rounds up to 1 in the cast.
+        return (float) clamp(v, 0, BELOW_ONE);
+    }
+
     private static double smoothstep(double a, double b, double x) {
         double t = clamp((x - a) / (b - a), 0, 1);
         return t * t * (3 - 2 * t);

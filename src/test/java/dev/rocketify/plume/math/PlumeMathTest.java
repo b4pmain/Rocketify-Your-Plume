@@ -175,4 +175,43 @@ class PlumeMathTest {
         assertEquals(1, PlumeMath.expansionDiamondFade(0), 1e-9);
         assertEquals(0, PlumeMath.expansionDiamondFade(1), 1e-9);
     }
+
+    @Test
+    void smoothNoiseEndpoints() {
+        java.util.Random rnd = new java.util.Random(7);
+        float[] edges = {0f, 0x1.fffffep-1f, 0.5f, 0.25f, 0.75f};
+        for (int i = 0; i < 2000; i++) {
+            float h0 = i < 25 ? edges[i % 5] : (rnd.nextInt(1 << 24)) * 0x1p-24f;
+            float h1 = i < 25 ? edges[i / 5] : (rnd.nextInt(1 << 24)) * 0x1p-24f;
+            assertEquals(h0, PlumeMath.smoothNoise(h0, h1, 0f), 0f, "frac 0 gives h0");
+            assertEquals(h1, PlumeMath.smoothNoise(h0, h1, 1f), 0f, "frac 1 gives h1");
+            for (int k = 0; k <= 20; k++) {
+                float v = PlumeMath.smoothNoise(h0, h1, k / 20f);
+                assertTrue(v >= 0f && v < 1f, "in [0, 1): " + v + " for " + h0 + ", " + h1 + " at " + k / 20f);
+            }
+        }
+        // frac is clamped to [0, 1].
+        assertEquals(0.3f, PlumeMath.smoothNoise(0.3f, 0.9f, -2f), 0f);
+        assertEquals(0.9f, PlumeMath.smoothNoise(0.3f, 0.9f, 3f), 0f);
+    }
+
+    @Test
+    void smoothNoiseKeepsSpread() {
+        java.util.Random rnd = new java.util.Random(11);
+        int n = 10_000;
+        double sum0 = 0, sq0 = 0, sumHalf = 0, sqHalf = 0;
+        for (int i = 0; i < n; i++) {
+            float h0 = rnd.nextInt(1 << 24) * 0x1p-24f;
+            float h1 = rnd.nextInt(1 << 24) * 0x1p-24f;
+            double a = PlumeMath.smoothNoise(h0, h1, 0f);
+            double b = PlumeMath.smoothNoise(h0, h1, 0.5f);
+            sum0 += a;
+            sq0 += a * a;
+            sumHalf += b;
+            sqHalf += b * b;
+        }
+        double sd0 = Math.sqrt(sq0 / n - (sum0 / n) * (sum0 / n));
+        double sdHalf = Math.sqrt(sqHalf / n - (sumHalf / n) * (sumHalf / n));
+        assertEquals(sd0, sdHalf, 0.1 * sd0, "spread at frac 0.5 vs frac 0");
+    }
 }

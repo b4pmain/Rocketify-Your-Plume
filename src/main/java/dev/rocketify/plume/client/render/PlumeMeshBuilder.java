@@ -61,9 +61,14 @@ public final class PlumeMeshBuilder {
     /** Flutter start fraction for raging liquid plumes (Methalox and Traditional): 5/8 of the plume length. */
     private static final float RAGING_FLUTTER_START = 0.625f;
     private static final float JITTER = 0.20f;
-    /** Tail jitter frames per second: a new frame every 2 game ticks (faster on raging styles). */
-    private static final double JITTER_RATE = 10;
-    private static final double RAGING_JITTER_RATE = 18;
+    /**
+     * Tail jitter, whip and splash frames per second (faster on raging styles). Each random value blends between
+     * frame f and f + 1 with {@link PlumeMath#smoothNoise}, so the flutter is continuous in time, not stepped.
+     */
+    private static final double JITTER_RATE = 12;
+    private static final double RAGING_JITTER_RATE = 24;
+    /** Diamond flicker frames per second, blended between frames like the jitter. */
+    private static final double DIAMOND_FLICKER_RATE = 20;
     /** Weight of the fine (per ring, per column) hash; the coarse (2x2 cell) hash gets the rest. */
     private static final float JITTER_FINE = 0.6f;
     /** Tail alpha is multiplied by noise in [TAIL_ALPHA_MIN, 1], ramped in over the tail. */
@@ -158,7 +163,9 @@ public final class PlumeMeshBuilder {
     private int pinchCount;
     private double flow;
     private float scroll;
+    /** Jitter frame f = floor(time x rate) and the fraction of the way to f + 1. */
     private int jitterFrame;
+    private float jitterFrac;
     /** True when this build bends the tail; when false the geometry is exactly the unbent mesh. */
     private boolean bending;
     private double bendStart;
@@ -224,7 +231,9 @@ public final class PlumeMeshBuilder {
             outerSkipped = sheath == 0;
             written += sheath;
             if (diamondCount > 0 && diamondsVisible(style)) {
-                diamondVertices = diamonds(style, (int) Math.floor(timeSeconds * 20.0));
+                double flickerTime = timeSeconds * DIAMOND_FLICKER_RATE;
+                int flickerFrame = (int) Math.floor(flickerTime);
+                diamondVertices = diamonds(style, flickerFrame, (float) (flickerTime - flickerFrame));
                 written += diamondVertices;
             }
         }
@@ -296,7 +305,9 @@ public final class PlumeMeshBuilder {
         pinchCount = style.profile() == ProfileKind.DIAMOND_WAIST ? diamondCount : 0;
         flow = (double) timeSeconds * style.scrollSpeed() * SCROLL_GAIN;
         scroll = frac(flow); // the texture repeats, so only the fraction matters
-        jitterFrame = (int) Math.floor(timeSeconds * (style.powerFlutter() ? RAGING_JITTER_RATE : JITTER_RATE));
+        double jitterTime = timeSeconds * (style.powerFlutter() ? RAGING_JITTER_RATE : JITTER_RATE);
+        jitterFrame = (int) Math.floor(jitterTime);
+        jitterFrac = (float) (jitterTime - jitterFrame);
         setUpBend(s);
         return true;
     }
@@ -538,8 +549,8 @@ public final class PlumeMeshBuilder {
             if (shape.style.powerFlutter()) {
                 // Violent lateral tip flutter scaled quadratically with power.
                 float whipMag = whipPrefix * ramp * ramp;
-                whipX = whipMag * (2f * unitHash(shape.seed ^ 0x243F6A88, k, 1, jitterFrame) - 1f);
-                whipZ = whipMag * (2f * unitHash(shape.seed ^ 0x85A308D3, k, 2, jitterFrame) - 1f);
+                whipX = whipMag * (2f * jitterHash(shape.seed ^ 0x243F6A88, k, 1) - 1f);
+                whipZ = whipMag * (2f * jitterHash(shape.seed ^ 0x85A308D3, k, 2) - 1f);
             }
         }
         ringWhipX[k] = whipX;
@@ -588,11 +599,11 @@ public final class PlumeMeshBuilder {
             }
             float ramp = ringRamp[k];
             for (int column = 0; column < segments; column++) {
-                float fine = unitHash(shape.seed, jitterKey + k, column, jitterFrame);
-                float coarse = unitHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1, jitterFrame);
+                float fine = jitterHash(shape.seed, jitterKey + k, column);
+                float coarse = jitterHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1);
                 float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
                 tailJitter[row + column] = Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
-                float noise = unitHash(~shape.seed, jitterKey + k, column, jitterFrame);
+                float noise = jitterHash(~shape.seed, jitterKey + k, column);
                 tailNoise[row + column] = 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
             }
         }
@@ -665,14 +676,15 @@ public final class PlumeMeshBuilder {
         }
     }
 
-    private int diamonds(StyleParams style, int flickerFrame) {
+    private int diamonds(StyleParams style, int flickerFrame, float flickerFrac) {
         int written = 0;
         int equatorArgb = lerpArgb(style.diamondArgb(), style.fringeArgb(), FRINGE_BLEND);
         for (int i = 0; i < diamondCount; i++) {
             double centre = diamondT[i] * shape.length;
             double halfLength = diamondHalfT[i] * shape.length;
             float re = (float) diamondRadius[i];
-            float flicker = unitHash(shape.seed, i, flickerFrame, -1);
+            float flicker = PlumeMath.smoothNoise(unitHash(shape.seed, i, flickerFrame, -1),
+                    unitHash(shape.seed, i, flickerFrame + 1, -1), flickerFrac);
             float alpha = (float) diamondAlpha[i] * shape.brightness * (0.85f + 0.15f * flicker);
             int tip = withAlpha(style.diamondArgb(), alpha);
             int equator = withAlpha(equatorArgb, alpha);
@@ -797,10 +809,10 @@ public final class PlumeMeshBuilder {
                 double lift = 0;
                 if (b >= 1 && radius > 0) {
                     // Animated chaotic flame tongues around the splash perimeter and billowing lift off the surface.
-                    float tongue = unitHash(shape.seed ^ 0x6A09E667, b, col, jitterFrame);
+                    float tongue = jitterHash(shape.seed ^ 0x6A09E667, b, col);
                     float tongueScale = b == 1 ? 0.5f : 1f;
                     radius *= 1f + SPLASH_TONGUE_JITTER * tongueScale * (2f * tongue - 1f);
-                    float billow = unitHash(shape.seed ^ 0xBB67AE85, b, col, jitterFrame);
+                    float billow = jitterHash(shape.seed ^ 0xBB67AE85, b, col);
                     float liftWeight = b == 1 ? 1f : (b == 2 ? 0.65f : 0.15f);
                     lift = shape.baseRadius * SPLASH_BILLOW_LIFT * liftWeight * (0.35 + 0.65 * billow);
                 }
@@ -961,6 +973,14 @@ public final class PlumeMeshBuilder {
             result |= Math.round(a + (b - a) * f) << shift;
         }
         return result;
+    }
+
+    /**
+     * The jitter hash of (a, b, c) at the current time: the hashes of frames {@link #jitterFrame} and the next one,
+     * blended by {@link #jitterFrac} with {@link PlumeMath#smoothNoise}. In [0, 1), with the spread of one hash.
+     */
+    private float jitterHash(int a, int b, int c) {
+        return PlumeMath.smoothNoise(unitHash(a, b, c, jitterFrame), unitHash(a, b, c, jitterFrame + 1), jitterFrac);
     }
 
     /** Deterministic integer hash mapped to [0, 1). */
