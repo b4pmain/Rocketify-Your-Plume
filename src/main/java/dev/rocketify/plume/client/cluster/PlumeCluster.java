@@ -9,7 +9,8 @@ import java.util.Arrays;
  * brings them into the leader's frame each frame.
  *
  * <p>The collision fields survive the per-tick refill: they are written by the collision hook and the renderer,
- * and cleared by {@link #resetCollision()} when the cluster is dropped or its leader changes.
+ * carried across rebuilds by leader (see PlumeRegistry), and cleared by {@link #resetCollision()} when the cluster
+ * is dropped or its leader changes.
  */
 public final class PlumeCluster {
     /** Member with the lowest sort key; it draws the plume. */

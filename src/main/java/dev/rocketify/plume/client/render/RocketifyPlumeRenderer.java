@@ -54,8 +54,11 @@ import org.joml.Vector3f;
 public final class RocketifyPlumeRenderer {
     /** Game time is wrapped to one hour before the float conversion, so sub-tick precision holds in old worlds. */
     private static final long TIME_WRAP_TICKS = 20L * 60 * 60;
-    /** Fraction of the remaining gap to the target cut closed per frame. */
-    private static final float CUT_EASE = 0.35f;
+    /**
+     * Time constant, in seconds, of the drawn cut's ease toward its collision target. Closes about 0.34 of the gap
+     * per frame at 60 FPS, matching the old fixed 0.35 per frame, at any frame rate.
+     */
+    private static final double CUT_TAU = 0.04;
     /** Time constant, in seconds, of the per-frame ease of the drawn length and brightness. */
     private static final double DRAW_EASE_TAU = 0.08;
     /** Longest frame gap eased in one step; a longer pause (menu, world load) snaps instead of replaying. */
@@ -130,7 +133,7 @@ public final class RocketifyPlumeRenderer {
             shape.expansionFactor = (float) PlumeMath.expansionFactor(
                     worldY, ClientConfig.EXPANSION_MIN_Y.get(), ClientConfig.EXPANSION_MAX_Y.get());
         }
-        applyCollision(cluster, shape);
+        applyCollision(cluster, shape, dt);
         // Same predicate the mesh uses (shape.hit), so the bend only straightens when a hit plume is actually drawn.
         easeBend(cluster, dt, shape.hit);
         BEND.set(cluster.bendX, cluster.bendY, cluster.bendZ);
@@ -429,10 +432,11 @@ public final class RocketifyPlumeRenderer {
     }
 
     /**
-     * Eases the cluster's drawn cut toward its collision target (once per frame) and fills the shape's cut, hit,
-     * normal and splash. Without a collision result the plume runs its full length.
+     * Eases the cluster's drawn cut toward its collision target over {@code dt} seconds (tau {@link #CUT_TAU}; RCS
+     * snaps to it) and fills the shape's cut, hit, normal and splash. The first result is applied as is, whatever
+     * {@code dt}. Without a collision result the plume runs its full length.
      */
-    private static void applyCollision(PlumeCluster cluster, PlumeShape shape) {
+    private static void applyCollision(PlumeCluster cluster, PlumeShape shape, double dt) {
         float length = shape.length;
         shape.cut = length;
         shape.hit = false;
@@ -441,12 +445,12 @@ public final class RocketifyPlumeRenderer {
         }
         // Without a hit, follow the current length rather than the length at the last cast.
         float target = cluster.hit ? cluster.cutTarget : length;
-        if (!cluster.cutInitialized) {
+        if (!cluster.cutInitialized || cluster.style == PlumeStyle.RCS) {
+            // RCS snaps, as 0.6.6 did (its per-frame factor min(1, 0.35 * 3) was 1).
             cluster.cutRendered = target;
             cluster.cutInitialized = true;
         } else {
-            float cutEase = cluster.style == PlumeStyle.RCS ? Math.min(1f, CUT_EASE * 3f) : CUT_EASE;
-            cluster.cutRendered += (target - cluster.cutRendered) * cutEase;
+            cluster.cutRendered = (float) PlumeMath.ease(cluster.cutRendered, target, dt, CUT_TAU);
         }
         // The drawn length can be shorter than the collision target while the plume grows in or fades.
         float cut = Math.min(cluster.cutRendered, length);

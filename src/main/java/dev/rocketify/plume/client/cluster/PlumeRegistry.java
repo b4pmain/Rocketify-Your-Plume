@@ -74,6 +74,18 @@ public final class PlumeRegistry {
     private float[] oldBendY = new float[INITIAL_CAPACITY];
     private float[] oldBendZ = new float[INITIAL_CAPACITY];
     private byte[] oldLod = new byte[INITIAL_CAPACITY];
+    // Collision-state inheritance scratch: the previous cluster's collision state per entry.
+    private boolean[] oldHasResult = new boolean[INITIAL_CAPACITY];
+    private boolean[] oldHit = new boolean[INITIAL_CAPACITY];
+    private float[] oldCutTarget = new float[INITIAL_CAPACITY];
+    private float[] oldCutRendered = new float[INITIAL_CAPACITY];
+    private boolean[] oldCutInitialized = new boolean[INITIAL_CAPACITY];
+    private float[] oldHnx = new float[INITIAL_CAPACITY];
+    private float[] oldHny = new float[INITIAL_CAPACITY];
+    private float[] oldHnz = new float[INITIAL_CAPACITY];
+    private long[] oldRayTime = new long[INITIAL_CAPACITY];
+    private boolean[] oldRayPending = new boolean[INITIAL_CAPACITY];
+    private PlumeSource[] oldCollisionLeader = new PlumeSource[INITIAL_CAPACITY];
     private int[] leaderEntry = new int[INITIAL_CAPACITY];
     private int[] anyEntry = new int[INITIAL_CAPACITY];
 
@@ -129,9 +141,20 @@ public final class PlumeRegistry {
             lastRebuildTime = gameTime;
         }
         refresh();
-        for (int c = 0; c < clusterCount; c++) {
-            hook.onTick(clusters[c], gameTime);
+        int start = hookStart(gameTime, clusterCount);
+        for (int i = 0; i < clusterCount; i++) {
+            int c = start + i;
+            hook.onTick(clusters[c < clusterCount ? c : c - clusterCount], gameTime);
         }
+    }
+
+    /**
+     * Index of the first cluster the per-tick hook visits: {@code floorMod(gameTime, clusterCount)}, or 0 without
+     * clusters. Rotating the start each tick keeps a budget that runs out partway through the loop from always
+     * starving the same clusters.
+     */
+    static int hookStart(long gameTime, int clusterCount) {
+        return clusterCount <= 0 ? 0 : (int) Math.floorMod(gameTime, (long) clusterCount);
     }
 
     /** The source's cluster, or null when it is untracked or has not been clustered yet. */
@@ -215,13 +238,25 @@ public final class PlumeRegistry {
             boolean had = old >= 0 && old < clusterCount;
             hadCluster[i] = had;
             if (had) {
-                oldLength[i] = clusters[old].drawnLength;
-                oldBrightness[i] = clusters[old].drawnBrightness;
-                oldNanos[i] = clusters[old].lastFrameNanos;
-                oldBendX[i] = clusters[old].bendX;
-                oldBendY[i] = clusters[old].bendY;
-                oldBendZ[i] = clusters[old].bendZ;
-                oldLod[i] = clusters[old].lastLod;
+                PlumeCluster prev = clusters[old];
+                oldLength[i] = prev.drawnLength;
+                oldBrightness[i] = prev.drawnBrightness;
+                oldNanos[i] = prev.lastFrameNanos;
+                oldBendX[i] = prev.bendX;
+                oldBendY[i] = prev.bendY;
+                oldBendZ[i] = prev.bendZ;
+                oldLod[i] = prev.lastLod;
+                oldHasResult[i] = prev.hasResult;
+                oldHit[i] = prev.hit;
+                oldCutTarget[i] = prev.cutTarget;
+                oldCutRendered[i] = prev.cutRendered;
+                oldCutInitialized[i] = prev.cutInitialized;
+                oldHnx[i] = prev.hnx;
+                oldHny[i] = prev.hny;
+                oldHnz[i] = prev.hnz;
+                oldRayTime[i] = prev.lastRayTime;
+                oldRayPending[i] = prev.rayPending;
+                oldCollisionLeader[i] = prev.collisionLeader;
             }
             entry.clusterIndex = clusterIds[i];
         }
@@ -234,12 +269,18 @@ public final class PlumeRegistry {
         }
         inheritDrawnState(n, total);
         clusterCount = total;
+        // Drop the source references the scratch holds, so a removed source is not kept alive by it.
+        Arrays.fill(oldCollisionLeader, 0, n, null);
     }
 
     /**
      * Gives each new cluster the drawn length, brightness and bend of the previous cluster that held its leader; when
      * the leader was not clustered before, of the previous cluster of its first member that was. A cluster of
      * entirely new sources starts at zero and grows in.
+     *
+     * <p>The collision state comes from the leader's previous cluster only. A cluster that kept its leader but moved
+     * to another pool slot keeps its cut; when the leader led no previous cluster, the copied
+     * {@code collisionLeader} differs and {@link PlumeCluster#syncCollisionLeader()} resets the state as before.
      */
     private void inheritDrawnState(int n, int total) {
         Arrays.fill(leaderEntry, 0, total, -1);
@@ -265,6 +306,23 @@ public final class PlumeRegistry {
                 clusters[c].lastLod = oldLod[from];
             } else {
                 clusters[c].resetDrawn();
+            }
+            int lead = leaderEntry[c];
+            PlumeCluster cluster = clusters[c];
+            if (hadCluster[lead]) {
+                cluster.hasResult = oldHasResult[lead];
+                cluster.hit = oldHit[lead];
+                cluster.cutTarget = oldCutTarget[lead];
+                cluster.cutRendered = oldCutRendered[lead];
+                cluster.cutInitialized = oldCutInitialized[lead];
+                cluster.hnx = oldHnx[lead];
+                cluster.hny = oldHny[lead];
+                cluster.hnz = oldHnz[lead];
+                cluster.lastRayTime = oldRayTime[lead];
+                cluster.rayPending = oldRayPending[lead];
+                cluster.collisionLeader = oldCollisionLeader[lead];
+            } else {
+                cluster.resetCollision();
             }
         }
     }
@@ -444,6 +502,17 @@ public final class PlumeRegistry {
         oldBendY = new float[capacity];
         oldBendZ = new float[capacity];
         oldLod = new byte[capacity];
+        oldHasResult = new boolean[capacity];
+        oldHit = new boolean[capacity];
+        oldCutTarget = new float[capacity];
+        oldCutRendered = new float[capacity];
+        oldCutInitialized = new boolean[capacity];
+        oldHnx = new float[capacity];
+        oldHny = new float[capacity];
+        oldHnz = new float[capacity];
+        oldRayTime = new long[capacity];
+        oldRayPending = new boolean[capacity];
+        oldCollisionLeader = new PlumeSource[capacity];
         leaderEntry = new int[capacity];
         anyEntry = new int[capacity];
     }

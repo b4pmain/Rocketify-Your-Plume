@@ -739,6 +739,99 @@ class PlumeRegistryTest {
     }
 
     @Test
+    void hookStartRotates() {
+        assertEquals(0, PlumeRegistry.hookStart(0, 0));
+        assertEquals(0, PlumeRegistry.hookStart(12345, 0));
+        assertEquals(1, PlumeRegistry.hookStart(7, 3));
+        assertEquals(2, PlumeRegistry.hookStart(-1, 3));
+        assertEquals(0, PlumeRegistry.hookStart(9, 1));
+    }
+
+    @Test
+    void everyClusterHookedOncePerTick() {
+        List<PlumeCluster> seen = new ArrayList<>();
+        PlumeRegistry registry = new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE,
+                c -> LENGTH, () -> FADE_TICKS, (c, t) -> seen.add(c));
+        for (int i = 0; i < 5; i++) {
+            registry.add(new FakeSource(i + 1, 10 * i, 0));
+        }
+        PlumeCluster previousFirst = null;
+        for (long t = 1; t <= 7; t++) {
+            seen.clear();
+            registry.tick(t);
+            assertEquals(5, seen.size(), "tick " + t);
+            assertEquals(5, new java.util.HashSet<>(seen).size(), "each cluster once, tick " + t);
+            assertNotSame(previousFirst, seen.get(0), "first hooked cluster rotates, tick " + t);
+            previousFirst = seen.get(0);
+        }
+    }
+
+    @Test
+    void collisionStateSurvivesSlotMove() {
+        // The hook binds the collision state to the leader, as the real collision hook does.
+        PlumeRegistry registry = new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE,
+                c -> LENGTH, () -> FADE_TICKS, (c, t) -> c.syncCollisionLeader());
+        FakeSource a = new FakeSource(1, 0, 0);
+        FakeSource b = new FakeSource(2, 50, 0);
+        registry.add(a);
+        registry.add(b);
+        registry.tick(1);
+        PlumeCluster before = registry.clusterFor(b);
+        assertSame(b, before.collisionLeader);
+        before.hasResult = true;
+        before.hit = true;
+        before.cutTarget = 7.5f;
+        before.cutRendered = 8.25f;
+        before.cutInitialized = true;
+        before.hnx = 0.6f;
+        before.hny = 0.8f;
+        before.hnz = 0f;
+        before.lastRayTime = 1;
+        before.rayPending = false;
+
+        // a's removal swaps b into entry 0, so the rebuild puts b's cluster in pool slot 0.
+        a.alive = false;
+        registry.tick(2);
+        PlumeCluster after = registry.clusterFor(b);
+        assertNotSame(before, after, "b's cluster moved to another pool slot");
+        assertSame(b, after.leader);
+        assertSame(b, after.collisionLeader);
+        assertTrue(after.hasResult);
+        assertTrue(after.hit);
+        assertEquals(7.5f, after.cutTarget, 0f);
+        assertEquals(8.25f, after.cutRendered, 0f);
+        assertTrue(after.cutInitialized);
+        assertEquals(0.6f, after.hnx, 0f);
+        assertEquals(0.8f, after.hny, 0f);
+        assertEquals(0f, after.hnz, 0f);
+        assertEquals(1, after.lastRayTime);
+        assertFalse(after.rayPending);
+    }
+
+    @Test
+    void newLeaderInSlotDropsCollisionState() {
+        PlumeRegistry registry = new PlumeRegistry(() -> RADIUS, () -> ANGLE, () -> REBUILD_TICKS, () -> WIDTH_SCALE,
+                c -> LENGTH, () -> FADE_TICKS, (c, t) -> c.syncCollisionLeader());
+        FakeSource a = new FakeSource(1, 0, 0);
+        registry.add(a);
+        registry.tick(1);
+        PlumeCluster c = registry.clusterFor(a);
+        c.hasResult = true;
+        c.hit = true;
+        c.cutTarget = 3f;
+        // a leaves; a brand-new source takes slot 0 and must not inherit a's cut.
+        a.alive = false;
+        FakeSource fresh = new FakeSource(5, 0, 0);
+        registry.add(fresh);
+        registry.tick(2);
+        PlumeCluster after = registry.clusterFor(fresh);
+        assertSame(fresh, after.collisionLeader);
+        assertFalse(after.hasResult);
+        assertFalse(after.hit);
+        assertTrue(after.rayPending);
+    }
+
+    @Test
     void drawnBendInherited() {
         PlumeRegistry registry = registry();
         FakeSource[] s = twoByTwo(registry);

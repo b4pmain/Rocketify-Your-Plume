@@ -27,6 +27,14 @@ class PlumeCollisionMathTest {
     }
 
     @Test
+    void searchBoxCoversTheRimRaysOnly() {
+        // Rim rays sit at 1.6 base radii; the box adds one block, independent of the splash size.
+        assertEquals(1.0, PlumeCollision.searchRadius(0), EPS);
+        assertEquals(0.4 * 1.6 + 1, PlumeCollision.searchRadius(0.4), EPS);
+        assertEquals(3 * 1.6 + 1, PlumeCollision.searchRadius(3), EPS);
+    }
+
+    @Test
     void closestHitWins() {
         assertEquals(2, PlumeCollision.closest(new double[] {3, -1, 1.5, 2}, 4));
         // A hit at distance 0 (a ray starting inside a block) counts.

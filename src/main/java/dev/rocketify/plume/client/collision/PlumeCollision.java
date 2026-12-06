@@ -1,5 +1,6 @@
 package dev.rocketify.plume.client.collision;
 
+import com.mojang.logging.LogUtils;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.client.cluster.PlumeCluster;
 import dev.rocketify.plume.client.cluster.ThrusterPlumeSource;
@@ -24,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.slf4j.Logger;
 
 /**
  * Finds where each cluster's plume meets a block: a centre ray and four rim rays, cast a few times per second
@@ -70,11 +72,34 @@ public final class PlumeCollision {
     private static double[] distances = new double[RAYS];
     private static double[] normals = new double[3 * RAYS];
 
+    /** {@code -Drocketify.debugCollision=true}: log the {@link CollisionStats} once a second. Read once. */
+    private static final boolean DEBUG = Boolean.getBoolean("rocketify.debugCollision");
+    private static final CollisionStats STATS = new CollisionStats();
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     private PlumeCollision() {
     }
 
     /** Registry hook: refreshes the cluster's collision result when its cast is due and the budget allows. */
     public static void update(PlumeCluster c, long gameTime) {
+        if (!DEBUG) {
+            refresh(c, gameTime);
+            return;
+        }
+        if (STATS.beginTick(gameTime)) {
+            LOGGER.info("Rocketify Plume collision, last {} ticks: {} casts, {} refused, candidates per cast mean {}"
+                            + " max {}, {} clusters pending", CollisionStats.WINDOW_TICKS, STATS.casts(),
+                    STATS.refusals(), String.format("%.2f", STATS.meanCandidates()), STATS.maxCandidates(),
+                    STATS.pendingClusters());
+            STATS.startWindow(gameTime);
+        }
+        refresh(c, gameTime);
+        if (c.rayPending) {
+            STATS.pending();
+        }
+    }
+
+    private static void refresh(PlumeCluster c, long gameTime) {
         // A new leader drops the old result and requests an immediate (budget-permitting) cast.
         c.syncCollisionLeader();
         int rate = ClientConfig.COLLISION_RAYS_PER_SECOND.get();
@@ -107,7 +132,13 @@ public final class PlumeCollision {
             if (!RayBudget.INSTANCE.tryConsume(RAYS * (1 + candidates))) {
                 // Keep the previous result and retry next tick.
                 c.rayPending = true;
+                if (DEBUG) {
+                    STATS.refused();
+                }
                 return;
+            }
+            if (DEBUG) {
+                STATS.cast(candidates);
             }
             c.rayPending = false;
             c.lastRayTime = gameTime;
@@ -130,9 +161,8 @@ public final class PlumeCollision {
         if (cap == 0 || !SableClipFlags.available()) {
             return 0;
         }
-        // The radius covers the rim rays and the splash around the hit.
-        double radius = Math.max(c.baseRadius * RIM_SCALE, ClientConfig.SPLASH_MAX_RADIUS.get());
-        SublevelRays.rayBox(c.cx, c.cy, c.cz, c.ax, c.ay, c.az, length + ORIGIN_OFFSET, radius, BOX);
+        SublevelRays.rayBox(c.cx, c.cy, c.cz, c.ax, c.ay, c.az, length + ORIGIN_OFFSET, searchRadius(c.baseRadius),
+                BOX);
         CAST_BOX.set(BOX[0], BOX[1], BOX[2], BOX[3], BOX[4], BOX[5]);
         int own = collectOwnSubLevels(c);
         for (SubLevel subLevel : Sable.HELPER.getAllIntersecting(level, CAST_BOX)) {
@@ -303,6 +333,14 @@ public final class PlumeCollision {
             distances = new double[capacity];
             normals = new double[3 * capacity];
         }
+    }
+
+    /**
+     * Radius of the box searched for other sublevels: the rim rays' offset plus one block. The splash is drawn at
+     * the hit and needs no ray coverage, so it does not widen the box.
+     */
+    static double searchRadius(double baseRadius) {
+        return baseRadius * RIM_SCALE + 1;
     }
 
     /** Index of the smallest non-negative distance among the first {@code n}, or -1 when none is a hit. */
