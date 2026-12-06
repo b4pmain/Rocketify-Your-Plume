@@ -7,14 +7,14 @@ A NeoForge 1.21.1 mod that replaces the thruster plumes of Create Propulsion: Si
 CPS draws thruster exhaust as a particle trail and as a 3D mesh with its own shader. The mesh does not render under Iris shaderpacks. Rocketify Plume replaces both paths. While the override is on, every CPS thruster shows a Rocketify plume, whatever CPS's own plume type is set to.
 
 - The plume is plain mesh geometry drawn through vanilla render types, which Iris redirects to the shaderpack. There are no particles and no custom shader.
-- Plume length follows the thruster's thrust. With the defaults, redstone level 1 gives 4 blocks and level 15 gives 20 blocks for a single engine, 40 for a multiblock engine, and up to 100 for a large cluster.
+- Plume length follows the thruster's thrust. With the defaults, redstone level 1 gives 4 blocks and level 15 gives 20 blocks for a single engine, 40 for a multiblock engine, and up to 200 for a large cluster (see Merged plume length).
 - Thrusters that point the same way and sit close together merge into one wider, longer plume (engine clustering). This also works between different ships (sublevels).
 - A plume stops where it hits a block, or another ship, and spreads into a flat splash on that surface (collision and splash).
 - Plumes fade out when a thruster shuts down, and length and brightness ease to new values instead of blinking.
 - Shock cells (a dark cell, then a bright diamond) are drawn on the Plasma, Methalox, Traditional, Solid and RCS styles.
 - Plasma, Methalox, Traditional and Solid plumes carry random flowing streaks just outside the body, moving at the same speed as the plume texture. Ion, Vent and RCS have none. There is no inner core.
 - Styles with shock diamonds have a bright white glow at the nozzle throat, drawn at every level of detail.
-- Methalox, Traditional and Solid have a raging tail: from 5/8 of the length the tip flutters sideways, harder at higher thrust.
+- Methalox, Traditional and Solid have a raging tail: from 5/8 of the length the tip flutters sideways, harder at higher thrust. The flutter, the splash tongues and the diamond flicker change smoothly from frame to frame (see Smooth flutter).
 - Where a plume hits a surface, the splash has animated flame tongues around its edge and billows up off the surface.
 - The plume bends away from sideways motion (see Plume bend).
 - At high altitude the plume widens like an engine in thin air, and the shock diamonds fade out (see Altitude expansion).
@@ -60,6 +60,27 @@ Limits:
 - 0.3.0 added a synced data component, so a 0.2 client probably cannot join a newer server. Update clients with the server.
 - Methalox and Solid were added in 0.5.0. Use the same version on the server and on every client.
 
+## Merged plume length
+
+A merged plume grows with the number of engines in it, from the engine's own maximum toward `clusterMaxLength`, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). The growth is logarithmic.
+
+Since 0.7.0, a cluster made only of 1x1 engines grows more slowly at first: its progress along that curve is cubed. So a small group of single engines stays shorter than a multiblock engine, and a 2x2 of singles is shorter than one 2x2x2 multiblock. With the defaults (single engine 20, multiblock 40, cluster maximum 200), at redstone level 15:
+
+| Merged 1x1 engines | 2 | 4 | 9 | 16 | 33 |
+| --- | --- | --- | --- | --- | --- |
+| Length in blocks, 0.7.0 | 21 | 31 | 65 | 110 | 200 |
+| Length in blocks, 0.6.6 | 56 | 91 | 133 | 163 | 200 |
+
+A cluster that contains any multiblock engine keeps the old curve, so four 2x2 multiblocks still reach 145 blocks, more than 16 single engines (110). No plume is longer than 200 blocks.
+
+## Smooth flutter
+
+The raging tail, the tip whip, the splash flame tongues and the shock-diamond flicker pick new random values at a fixed rate. Before 0.7.0 each value jumped to the next one, which looked like stop-motion next to the smooth texture flow, length and bend.
+
+- Now each value is blended between the current step and the next one with a smoothstep, using a blend that keeps the amount of variation constant, so the flutter does not weaken in between.
+- The rate is 24 steps a second on the raging styles (it was 18) and 12 on the others (it was 10). The diamond flicker runs at 20.
+- The collision cut now eases by time, not by a fixed amount per frame, so it no longer depends on frame rate. RCS plumes still snap to the cut.
+
 ## Plume bend
 
 When a thruster moves sideways, its plume bends away from the motion, like exhaust in a crosswind. Tumbling bends it too.
@@ -93,7 +114,7 @@ Server config: `rocketify_plume-server.toml`. Clients get these values at login,
 | `minPlumeLength` | 4.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 1. |
 | `singleEngineMaxLength` | 20.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one 1x1 engine. |
 | `multiblockMaxLength` | 40.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 for one multiblock engine (2x2 or 3x3) on its own. |
-| `clusterMaxLength` | 200.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A value below the engine's own maximum is ignored. |
+| `clusterMaxLength` | 200.0 | 1.0 - 200.0 | Plume length in blocks at redstone level 15 that a merged cluster grows toward, logarithmically, reaching it at 33 engine-equivalents (a 2x2 counts as 4, a 3x3 as 9). A cluster of only 1x1 engines grows more slowly at first (see Merged plume length). A value below the engine's own maximum is ignored. |
 
 No plume is ever longer than 200 blocks, whatever the config, style or cluster size. `maxPlumeLength` and `clusterLengthGain` were removed in 0.2.0; NeoForge drops old keys from existing config files when they are loaded, so set the new keys instead.
 
@@ -105,7 +126,7 @@ NeoForge does not rewrite values already in a config file, so a file made by an 
 | --- | --- | --- | --- |
 | `renderMode` | BEACON | BEACON, EYES, LIGHTNING | Render type used for plume geometry. |
 | `maxRenderDistance` | 16384 | 16 - 16384 | Maximum distance, in blocks, at which plumes are rendered. Applies only to CPS thruster renderers. Plumes still only exist where their chunk or sublevel is loaded, so the real limit is the server and client render range. |
-| `lodNear` | 48 | 8 - 512 | Level-of-detail near threshold, in blocks. Closer than this uses full detail. |
+| `lodNear` | 48 | 8 - 512 | Level-of-detail near threshold, in blocks. Closer than this uses full detail. Small plumes count as farther away (see Level of detail by size). |
 | `lodFar` | 128 | 16 - 1024 | Level-of-detail far threshold, in blocks. Beyond this uses the lowest detail. |
 | `maxDiamonds` | 8 | 0 - 32 | Maximum number of shock diamonds drawn per plume. |
 | `brightness` | 1.0 | 0.0 - 4.0 | Global alpha/colour multiplier for plumes. |
@@ -127,7 +148,20 @@ NeoForge does not rewrite values already in a config file, so a file made by an 
 
 If shaders show the plume wrongly, try another `renderMode`. Which one looks best under a given shaderpack has to be checked in game.
 
+### Level of detail by size
+
+The level of detail still depends on distance (`lodNear`, `lodFar`), but since 0.7.0 it also depends on the plume's size on screen. The renderer divides the distance by the plume's size, so a small plume counts as farther away.
+
+- Size is the plume length, or four times its base radius if that is larger. The reference size is 20 blocks; sizes below 2 count as 2. A 4-block RCS plume at 40 blocks is treated as being 200 blocks away.
+- The size rule only lowers detail. A plume is never drawn in finer detail than 0.6.6 would draw it at that distance, so long plumes keep the old distance choice.
+- RCS plumes drop detail sooner because they are small.
+- The thresholds have 10% hysteresis, so a plume near a boundary does not flip back and forth.
+
 ### Collision, clustering and ships
+
+Collision with many engines: the search for other ships around a plume is limited to the plume's own width plus one block, not at least `splashMaxRadius` as before. When the per-tick ray budget (`maxRaysPerTick`) runs short, a plume still casts against the world and as many ships as fit, instead of waiting for the whole cast to fit. Plumes take turns spending the budget, so the same ones do not always win. A plume keeps its collision cut when clusters are rebuilt. Where a short cast would flicker, it keeps the previous cut: it checks the ship it hit last first, and it keeps the previous result if it skipped that ship and found nothing closer.
+
+To see what the collision is doing, start the game with the JVM flag `-Drocketify.debugCollision=true`. The log then prints once a second: casts made and refused (a refused count includes retries), the mean and maximum number of ship candidates per cast, and the clusters still waiting.
 
 Thrusters on different sublevels merge into one cluster when their nozzles are close and their axes are within `clusterMaxAngleDeg` (default 10 degrees).
 
@@ -136,6 +170,19 @@ Plumes also stop at blocks on other ships. This uses a Sable internal flag; if a
 ### Depth pass
 
 `depthPass` is written late in the frame (AFTER_WEATHER), so it reaches Iris's `depthtex0` but not `depthtex1`. A pack that detects sky from `depthtex1` may still show sky over the plume. A faint halo or outline around the plume is possible.
+
+## Performance notes
+
+0.7.0 is built to cost less per plume than 0.6.6 and to look the same or better. It has not been measured in game yet; the release checklist (`docs/superpowers/release-checklist-0.7.0.md`) is where the frame rate gets measured.
+
+- Each point of the mesh is computed once, not up to four times. The vertices are identical to 0.6.6, and a test pins this.
+- Under a shaderpack, the depth pass reuses the outer shell from the colour pass instead of building it again.
+- Parts that would draw at zero alpha (a faded shell, a faded diamond) are skipped. If anything draws, the depth shell is still written.
+- The level of detail is lowered for small plumes (see Level of detail by size).
+
+For reference, the 0.6.6 baseline from one test machine (frames per second, vanilla CPS plumes against Rocketify, unmerged engines on one ship): no engines 141 and 141; 6 engines 134 and 98; 21 engines 116 and 47; 42 engines 105 and 27.
+
+Not in 0.7.0: calmer-ring detail inside one plume, skipping frames on far plumes (rejected, it costs quality), a lower default view distance, and an always-visible engine glow beyond `maxRenderDistance`. They are listed as open in `docs/superpowers/optimization-plan.md`.
 
 ## NewtonThree integration
 
@@ -161,7 +208,7 @@ NewtonThree 0.2.0 (unreleased) also has a `debugCone` option (COMMON config, def
 ./gradlew build
 ```
 
-The jar is `build/libs/rocketify-plume-0.6.6.jar`. Java 21 is required.
+The jar is `build/libs/rocketify-plume-0.7.0.jar`. Java 21 is required.
 
 Iris and Sodium come from the Modrinth maven as compile-only dependencies; no third-party jars are kept in the repository. They are not on the dev-client runtime: running Iris and Sodium in the dev client crashes (Sodium classes are not found at runtime), so shader testing happens in the modpack instead.
 
@@ -172,15 +219,15 @@ Iris and Sodium come from the Modrinth maven as compile-only dependencies; no th
 - `maxRenderDistance` cannot show plumes beyond the loaded chunk or sublevel range.
 - Collision results refresh a few times per second per plume (`collisionRaysPerSecond`, shared `maxRaysPerTick` budget), so a fast-moving plume can lag its surface by a few ticks.
 - Existing config files keep the defaults of the version that created them (see Configuration).
-- The altitude-expansion, flutter, glow and splash changes from 0.3.5 to 0.6.6 have not been through a written release checklist; `docs/superpowers/release-checklist-0.3.0.md` is the latest one.
+- The 0.7.0 frame-rate gain, the smooth-flutter look and the collision fix with many engines have not been checked in game yet; see `docs/superpowers/release-checklist-0.7.0.md`. The altitude-expansion, glow and splash changes from 0.3.5 to 0.6.6 are on that list too.
 - The NewtonThree cone ignores clustering and collision. It follows the single thruster only.
 - Thruster dyes, fluid tints and CPS particle types are ignored. Only the Rocketify style sets the colour.
-- The in-game checks under Iris with Solas and the frame-rate check with about 30 engines are still open. See `docs/superpowers/release-checklist-0.3.0.md`.
+- The in-game checks under Iris with Solas are still open. See `docs/superpowers/release-checklist-0.7.0.md`, which carries over the open lines of the 0.3.0 checklist.
 
 ## Licence and credits
 
 MIT licence. Author: itsRobby8158.
 
-Version 0.3.0 also includes fixes from another contributor (branch `agy-0.3.0`): plumes now draw after the deferred sky pass under shaders, and shock diamonds fade before the tail. Versions 0.3.5 to 0.6.6 were developed on `main`; see `docs/superpowers/changes-0.3.5-0.6.6.md`.
+Version 0.3.0 also includes fixes from another contributor (branch `agy-0.3.0`): plumes now draw after the deferred sky pass under shaders, and shock diamonds fade before the tail. Versions 0.3.5 to 0.6.6 were developed on `main`; see `docs/superpowers/changes-0.3.5-0.6.6.md`. Version 0.7.0 is described in `docs/superpowers/changes-0.7.0.md`.
 
 Rocketify Plume builds on Create Propulsion: Simulated, Sable and Create, and is designed for use with Iris and Sodium. It is an independent mod and is not affiliated with them.
