@@ -104,4 +104,20 @@ class LodTest {
         assertEquals(Lod.FAR, Lod.coarser(Lod.FAR, Lod.MID));
         assertEquals(Lod.NEAR, Lod.coarser(Lod.NEAR, Lod.NEAR));
     }
+
+    @Test
+    void crowdLodDropsDetailWithManyUnmergedPlumes() {
+        // Up to 8 individual plumes: full NEAR detail up close.
+        assertEquals(Lod.NEAR, Lod.forPlume(10, 20, 0.5, NEAR, FAR, -1, 1));
+        assertEquals(Lod.NEAR, Lod.forPlume(10, 20, 0.5, NEAR, FAR, -1, 8));
+        // 15 unmerged plumes: drops to MID even up close.
+        assertEquals(Lod.MID, Lod.forPlume(10, 20, 0.5, NEAR, FAR, -1, 15));
+        // 42 unmerged plumes: drops to FAR to cap vertex load.
+        assertEquals(Lod.FAR, Lod.forPlume(10, 20, 0.5, NEAR, FAR, -1, 42));
+        // Hysteresis prevents popping around thresholds.
+        assertEquals(Lod.MID, Lod.crowdMinLod(11, Lod.MID.ordinal()));
+        assertEquals(Lod.NEAR, Lod.crowdMinLod(10, Lod.MID.ordinal()));
+        assertEquals(Lod.FAR, Lod.crowdMinLod(21, Lod.FAR.ordinal()));
+        assertEquals(Lod.MID, Lod.crowdMinLod(20, Lod.FAR.ordinal()));
+    }
 }

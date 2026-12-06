@@ -62,12 +62,12 @@ public final class PlumeMeshBuilder {
     private static final float RAGING_FLUTTER_START = 0.625f;
     private static final float JITTER = 0.20f;
     /**
-     * Tail jitter, whip and splash frames per second (faster on raging styles). Each random value blends between
-     * frame f and f + 1 with {@link PlumeMath#smoothNoise}, so the flutter is continuous in time, not stepped.
+     * Tail flutter, whip and splash step rates (Hz, faster on raging styles). Uses crisp stepped hashes advected
+     * downstream along the plume for snappy fire rather than smoothstep jelly wobble.
      */
-    private static final double JITTER_RATE = 12;
-    private static final double RAGING_JITTER_RATE = 24;
-    /** Diamond flicker frames per second, blended between frames like the jitter. */
+    private static final double JITTER_RATE = 16;
+    private static final double RAGING_JITTER_RATE = 28;
+    /** Diamond flicker frames per second. */
     private static final double DIAMOND_FLICKER_RATE = 20;
     /** Weight of the fine (per ring, per column) hash; the coarse (2x2 cell) hash gets the rest. */
     private static final float JITTER_FINE = 0.6f;
@@ -554,10 +554,11 @@ public final class PlumeMeshBuilder {
             float ramp = Math.min(1f, (t - chaosStart) / Math.max(1e-4f, 1f - chaosStart));
             ringRamp[k] = ramp;
             if (shape.style.powerFlutter()) {
-                // Violent lateral tip flutter scaled quadratically with power.
+                // Violent lateral tip flutter advected downstream, scaled quadratically with power.
+                int adv = k - jitterFrame;
                 float whipMag = whipPrefix * ramp * ramp;
-                whipX = whipMag * (2f * jitterHash(shape.seed ^ 0x243F6A88, k, 1) - 1f);
-                whipZ = whipMag * (2f * jitterHash(shape.seed ^ 0x85A308D3, k, 2) - 1f);
+                whipX = whipMag * (2f * jitterHash(shape.seed ^ 0x243F6A88, adv, 1) - 1f);
+                whipZ = whipMag * (2f * jitterHash(shape.seed ^ 0x85A308D3, adv, 2) - 1f);
             }
         }
         ringWhipX[k] = whipX;
@@ -605,12 +606,14 @@ public final class PlumeMeshBuilder {
                 continue;
             }
             float ramp = ringRamp[k];
+            // Advect turbulence downstream along the plume so flame bursts shoot rapidly toward the tip.
+            int adv = k - jitterFrame;
             for (int column = 0; column < segments; column++) {
-                float fine = jitterHash(shape.seed, jitterKey + k, column);
-                float coarse = jitterHash(shape.seed ^ 0x5BD1E995, jitterKey + (k >> 1), column >> 1);
+                float fine = jitterHash(shape.seed, jitterKey + adv, column);
+                float coarse = jitterHash(shape.seed ^ 0x5BD1E995, jitterKey + (adv >> 1), column >> 1);
                 float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
                 tailJitter[row + column] = Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
-                float noise = jitterHash(~shape.seed, jitterKey + k, column);
+                float noise = jitterHash(~shape.seed, jitterKey + adv, column);
                 tailNoise[row + column] = 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
             }
         }
@@ -985,14 +988,9 @@ public final class PlumeMeshBuilder {
         return result;
     }
 
-    /**
-     * The jitter hash of (a, b, c) at the current time: the hashes of frames {@link #jitterFrame} and the next one,
-     * blended by {@link #jitterFrac} with {@link PlumeMath#smoothNoise} (weights precomputed in begin()). In [0, 1),
-     * with the spread of one hash.
-     */
+    /** Crisp stepped hash in [0, 1) for snappy fire turbulence (no smoothstep jelly interpolation). */
     private float jitterHash(int a, int b, int c) {
-        return PlumeMath.smoothNoise(unitHash(a, b, c, jitterFrame), unitHash(a, b, c, jitterFrame + 1),
-                jitterW0, jitterS, jitterNorm);
+        return unitHash(a, b, c, jitterFrame);
     }
 
     /** Deterministic integer hash mapped to [0, 1). */

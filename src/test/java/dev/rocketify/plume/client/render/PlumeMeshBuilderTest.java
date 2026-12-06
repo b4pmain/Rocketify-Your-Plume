@@ -406,36 +406,27 @@ class PlumeMeshBuilderTest {
         }
         assertTrue(maxDeviation > 0.12, "tail jitter exceeds the old 12%: " + maxDeviation);
 
-        // The jitter blends between frames at 12/s, so inside one frame it moves smoothly, never by a jump. Over
-        // dt = 1 ms, frac moves 0.012; smoothstep's slope is at most 1.5 and the variance-preserving blend's slope
-        // in s is at most 3, so h moves at most 4.5 x 0.012 and the ratio at most 2 x JITTER x 4.5 x 0.012.
-        List<V> a = ionBody(1.0100f);
-        List<V> b = ionBody(1.0110f);
-        List<V> c = ionBody(1.31f);
-        double maxStep = 2 * 0.20 * 4.5 * 0.012 + 1e-4;
-        boolean moves = false;
+        // Crisp stepped fire at 16/s: fixed within one step window, snaps crisply to the next advected pattern.
+        List<V> a = ionBody(1.010f);
+        List<V> b = ionBody(1.020f);
+        List<V> c = ionBody(1.100f);
         boolean differs = false;
         for (int i = 0; i < a.size(); i++) {
-            double t = -a.get(i).y() / 20.0;
-            double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
-            double step = Math.abs(a.get(i).radial() - b.get(i).radial()) / unjittered;
-            assertTrue(step <= maxStep, "jitter step " + step + " at t=" + t);
-            if (step > 1e-6) {
-                moves = true;
-            }
+            assertEquals(a.get(i).x(), b.get(i).x(), 1e-6);
+            assertEquals(a.get(i).z(), b.get(i).z(), 1e-6);
+            assertEquals(a.get(i).argb(), b.get(i).argb());
             if (Math.abs(a.get(i).radial() - c.get(i).radial()) > 1e-5) {
                 differs = true;
             }
         }
-        assertTrue(moves, "jitter moves inside one frame");
         assertTrue(differs, "jitter changes across windows");
     }
 
     @Test
-    void flutterContinuousAcrossStep() {
+    void flutterSnapsAcrossSteps() {
         PlumeShape s = shape(PlumeStyle.METHALOX, 20, 20);
         s.power = 1;
-        float stepTime = 100 / 24f;
+        float stepTime = 100 / 28f;
         List<V> before = record(s, Lod.NEAR, stepTime - 1e-4f).vertices;
         List<V> after = record(s, Lod.NEAR, stepTime + 1e-4f).vertices;
         assertEquals(before.size(), after.size());
@@ -446,7 +437,7 @@ class PlumeMeshBuilderTest {
             double dx = p.x() - q.x(), dy = p.y() - q.y(), dz = p.z() - q.z();
             maxMove = Math.max(maxMove, Math.sqrt(dx * dx + dy * dy + dz * dz));
         }
-        assertTrue(maxMove < 0.02, "a vertex jumps " + maxMove + " blocks across the jitter step");
+        assertTrue(maxMove > 0.05, "snappy fire steps across jitter boundary: " + maxMove);
     }
 
     @Test

@@ -149,7 +149,8 @@ public final class RocketifyPlumeRenderer {
         // The size is the cluster's full-power length, not the eased drawn one, so throttle and ignition never
         // change the detail.
         Lod lod = Lod.forPlume(Math.sqrt(distanceSqr), fullPowerLengthOf(cluster), shape.baseRadius,
-                ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get(), cluster.lastLod);
+                ClientConfig.LOD_NEAR.get(), ClientConfig.LOD_FAR.get(), cluster.lastLod,
+                PlumeRegistries.instance().clusterCount());
         cluster.lastLod = (byte) lod.ordinal();
         float time = ((level.getGameTime() % TIME_WRAP_TICKS) + partialTicks) / 20f;
 

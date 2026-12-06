@@ -33,6 +33,14 @@ public enum Lod {
     static final double REF_MIN = 2;
     /** Hysteresis: a boundary moves out by this fraction while the previous LOD is on its finer side, and in by it otherwise. */
     static final double HYSTERESIS = 0.1;
+    /** Individual plume count up to which crowd LOD scaling has no effect (merged clusters count as 1). */
+    static final int CROWD_FREE = 8;
+    /** Individual plume count at which minimum LOD drops to MID (returns to NEAR at {@link #CROWD_MID_EXIT}). */
+    static final int CROWD_MID = 12;
+    static final int CROWD_MID_EXIT = 10;
+    /** Individual plume count at which minimum LOD drops to FAR (returns to MID at {@link #CROWD_FAR_EXIT}). */
+    static final int CROWD_FAR = 24;
+    static final int CROWD_FAR_EXIT = 20;
 
     /** Distance scaled by apparent size: a plume smaller than {@link #REF} reads as farther away. */
     public static double effectiveDistance(double d, double length, double baseRadius) {
@@ -69,8 +77,34 @@ public enum Lod {
      */
     public static Lod forPlume(double d, double sizeLength, double baseRadius, double near, double far,
                                int previousOrdinal) {
-        return coarser(select(effectiveDistance(d, sizeLength, baseRadius), near, far, previousOrdinal),
-                forDistance(d, near, far));
+        return forPlume(d, sizeLength, baseRadius, near, far, previousOrdinal, 1);
+    }
+
+    /**
+     * Crowd-aware {@link #forPlume}: when many individual (unmerged) plumes are active at once, scales effective
+     * distance up beyond {@link #CROWD_FREE} and enforces a minimum LOD floor ({@link #MID} at {@link #CROWD_MID},
+     * {@link #FAR} at {@link #CROWD_FAR}, with hysteresis) to cap total vertex load. Merged clusters count as 1.
+     */
+    public static Lod forPlume(double d, double sizeLength, double baseRadius, double near, double far,
+                               int previousOrdinal, int activePlumes) {
+        double crowdScale = activePlumes > CROWD_FREE ? activePlumes / (double) CROWD_FREE : 1.0;
+        double dScaled = d * crowdScale;
+        Lod base = coarser(select(effectiveDistance(dScaled, sizeLength, baseRadius), near, far, previousOrdinal),
+                forDistance(dScaled, near, far));
+        return coarser(base, crowdMinLod(activePlumes, previousOrdinal));
+    }
+
+    /** Minimum LOD enforced by the active individual plume count, with hysteresis to prevent popping. */
+    public static Lod crowdMinLod(int activePlumes, int previousOrdinal) {
+        int farEnter = previousOrdinal >= FAR.ordinal() ? CROWD_FAR_EXIT + 1 : CROWD_FAR;
+        if (activePlumes >= farEnter) {
+            return FAR;
+        }
+        int midEnter = previousOrdinal >= MID.ordinal() ? CROWD_MID_EXIT + 1 : CROWD_MID;
+        if (activePlumes >= midEnter) {
+            return MID;
+        }
+        return NEAR;
     }
 
     /** The coarser (higher ordinal) of two levels. */

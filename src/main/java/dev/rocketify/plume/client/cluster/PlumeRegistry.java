@@ -192,6 +192,11 @@ public final class PlumeRegistry {
         return size;
     }
 
+    /** Number of individual merged/unmerged plumes currently active this tick. */
+    public int clusterCount() {
+        return clusterCount;
+    }
+
     /**
      * Drops dead sources, samples the rest and advances each one's fade. A source that is inactive, never was
      * active, or has style NONE is dropped at once; an inactive one that was active is held for
