@@ -210,6 +210,24 @@ class PlumeMathTest {
     }
 
     @Test
+    void smoothNoiseWithPrecomputedWeightsIsBitIdentical() {
+        java.util.Random rnd = new java.util.Random(13);
+        float[] edges = {0f, 0x1.fffffep-1f, 0.5f, 0.25f, 0.75f};
+        float[] fracs = {-2f, 0f, 1e-7f, 0.25f, 0.5f, 0.75f, 0.9999999f, 1f, 3f};
+        for (int i = 0; i < 2000; i++) {
+            float h0 = i < 25 ? edges[i % 5] : rnd.nextInt(1 << 24) * 0x1p-24f;
+            float h1 = i < 25 ? edges[i / 5] : rnd.nextInt(1 << 24) * 0x1p-24f;
+            float frac = i < 25 + fracs.length ? fracs[i % fracs.length] : rnd.nextFloat();
+            double s = PlumeMath.smoothNoiseWeight(frac);
+            double w0 = 1 - s;
+            double norm = PlumeMath.smoothNoiseNorm(w0, s);
+            assertEquals(Float.floatToRawIntBits(PlumeMath.smoothNoise(h0, h1, frac)),
+                    Float.floatToRawIntBits(PlumeMath.smoothNoise(h0, h1, w0, s, norm)),
+                    "same bits for " + h0 + ", " + h1 + " at " + frac);
+        }
+    }
+
+    @Test
     void smoothNoiseKeepsSpread() {
         java.util.Random rnd = new java.util.Random(11);
         int n = 10_000;

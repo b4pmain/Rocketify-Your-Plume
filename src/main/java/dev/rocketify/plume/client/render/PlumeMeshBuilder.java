@@ -166,6 +166,10 @@ public final class PlumeMeshBuilder {
     /** Jitter frame f = floor(time x rate) and the fraction of the way to f + 1. */
     private int jitterFrame;
     private float jitterFrac;
+    /** {@link PlumeMath#smoothNoise} weights for {@link #jitterFrac}, set once per build in begin(). */
+    private double jitterW0;
+    private double jitterS;
+    private double jitterNorm;
     /** True when this build bends the tail; when false the geometry is exactly the unbent mesh. */
     private boolean bending;
     private double bendStart;
@@ -308,6 +312,9 @@ public final class PlumeMeshBuilder {
         double jitterTime = timeSeconds * (style.powerFlutter() ? RAGING_JITTER_RATE : JITTER_RATE);
         jitterFrame = (int) Math.floor(jitterTime);
         jitterFrac = (float) (jitterTime - jitterFrame);
+        jitterS = PlumeMath.smoothNoiseWeight(jitterFrac);
+        jitterW0 = 1 - jitterS;
+        jitterNorm = PlumeMath.smoothNoiseNorm(jitterW0, jitterS);
         setUpBend(s);
         return true;
     }
@@ -678,13 +685,16 @@ public final class PlumeMeshBuilder {
 
     private int diamonds(StyleParams style, int flickerFrame, float flickerFrac) {
         int written = 0;
+        double flickerS = PlumeMath.smoothNoiseWeight(flickerFrac);
+        double flickerW0 = 1 - flickerS;
+        double flickerNorm = PlumeMath.smoothNoiseNorm(flickerW0, flickerS);
         int equatorArgb = lerpArgb(style.diamondArgb(), style.fringeArgb(), FRINGE_BLEND);
         for (int i = 0; i < diamondCount; i++) {
             double centre = diamondT[i] * shape.length;
             double halfLength = diamondHalfT[i] * shape.length;
             float re = (float) diamondRadius[i];
             float flicker = PlumeMath.smoothNoise(unitHash(shape.seed, i, flickerFrame, -1),
-                    unitHash(shape.seed, i, flickerFrame + 1, -1), flickerFrac);
+                    unitHash(shape.seed, i, flickerFrame + 1, -1), flickerW0, flickerS, flickerNorm);
             float alpha = (float) diamondAlpha[i] * shape.brightness * (0.85f + 0.15f * flicker);
             int tip = withAlpha(style.diamondArgb(), alpha);
             int equator = withAlpha(equatorArgb, alpha);
@@ -977,10 +987,12 @@ public final class PlumeMeshBuilder {
 
     /**
      * The jitter hash of (a, b, c) at the current time: the hashes of frames {@link #jitterFrame} and the next one,
-     * blended by {@link #jitterFrac} with {@link PlumeMath#smoothNoise}. In [0, 1), with the spread of one hash.
+     * blended by {@link #jitterFrac} with {@link PlumeMath#smoothNoise} (weights precomputed in begin()). In [0, 1),
+     * with the spread of one hash.
      */
     private float jitterHash(int a, int b, int c) {
-        return PlumeMath.smoothNoise(unitHash(a, b, c, jitterFrame), unitHash(a, b, c, jitterFrame + 1), jitterFrac);
+        return PlumeMath.smoothNoise(unitHash(a, b, c, jitterFrame), unitHash(a, b, c, jitterFrame + 1),
+                jitterW0, jitterS, jitterNorm);
     }
 
     /** Deterministic integer hash mapped to [0, 1). */

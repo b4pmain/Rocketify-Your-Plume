@@ -276,10 +276,32 @@ public final class PlumeMath {
      * frac 0 gives exactly h0 and frac 1 exactly h1.
      */
     public static float smoothNoise(float h0, float h1, float frac) {
+        // The reference form; the weights-taking overload below must stay bit-identical to it.
         double f = clamp(frac, 0, 1);
         double s = f * f * (3 - 2 * f);
         double w0 = 1 - s;
         double v = 0.5 + ((h0 - 0.5) * w0 + (h1 - 0.5) * s) / Math.sqrt(w0 * w0 + s * s);
+        // BELOW_ONE is a float, so the clamped value never rounds up to 1 in the cast.
+        return (float) clamp(v, 0, BELOW_ONE);
+    }
+
+    /** The weight {@code s} of the later hash in {@link #smoothNoise(float, float, float)}: smoothstep of frac. */
+    public static double smoothNoiseWeight(float frac) {
+        double f = clamp(frac, 0, 1);
+        return f * f * (3 - 2 * f);
+    }
+
+    /** The divisor {@code sqrt(w0^2 + s^2)} of {@link #smoothNoise(float, float, float)}, with {@code w0 = 1 - s}. */
+    public static double smoothNoiseNorm(double w0, double s) {
+        return Math.sqrt(w0 * w0 + s * s);
+    }
+
+    /**
+     * {@link #smoothNoise(float, float, float)} with its weights precomputed once per frac ({@code s} from
+     * {@link #smoothNoiseWeight}, {@code w0 = 1 - s}, {@code norm} from {@link #smoothNoiseNorm}). Bit-identical.
+     */
+    public static float smoothNoise(float h0, float h1, double w0, double s, double norm) {
+        double v = 0.5 + ((h0 - 0.5) * w0 + (h1 - 0.5) * s) / norm;
         // BELOW_ONE is a float, so the clamped value never rounds up to 1 in the cast.
         return (float) clamp(v, 0, BELOW_ONE);
     }
