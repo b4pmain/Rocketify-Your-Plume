@@ -176,7 +176,11 @@ public final class PlumeMeshBuilder {
     private double bendTip;
     private double bendDirX;
     private double bendDirZ;
+    /** Fraction of the plume where a style's 1-bar base expansion (e.g. RCS 10 deg) begins. */
+    private static final double BASE_EXPANSION_START = 0.5;
+    private double expansionFactor;
     private double expansionTan;
+    private double baseExpansionTan;
     private double diamondExpansionFade;
     // Per-shell state, set by shell().
     private int shellKind;
@@ -294,9 +298,10 @@ public final class PlumeMeshBuilder {
         depthSink = null;
         shellTee = null;
         cut = cutLength;
-        double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
-        expansionTan = PlumeMath.expansionTan(expFactor, style.baseExpansionDeg());
-        diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
+        expansionFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
+        expansionTan = expansionFactor > 0 ? PlumeMath.expansionTan(expansionFactor) : 0;
+        baseExpansionTan = style.baseExpansionDeg() > 0 ? Math.tan(Math.toRadians(style.baseExpansionDeg())) : 0;
+        diamondExpansionFade = expansionFactor > 0 ? PlumeMath.expansionDiamondFade(expansionFactor) : 1.0;
         diamondCount = style.diamonds() && diamondExpansionFade > 1e-3
                 ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
                         style.diamondZoneEnd(), diamondT, diamondHalfT, diamondRadius, diamondAlpha)
@@ -926,6 +931,11 @@ public final class PlumeMeshBuilder {
                 : PlumeMath.wideningProfile(t, style.endScale()));
         if (pinchCount > 0) {
             r *= 1 - PINCH_DEPTH * diamondExpansionFade * pinch(t);
+        }
+        if (baseExpansionTan > 0 && t > BASE_EXPANSION_START) {
+            double baseU = (t - BASE_EXPANSION_START) / (1.0 - BASE_EXPANSION_START);
+            r += shape.length * (1.0 - BASE_EXPANSION_START) * baseExpansionTan
+                    * PlumeMath.expansionBell(baseU) * (1.0 - expansionFactor);
         }
         if (expansionTan > 0) {
             r += shape.length * expansionTan * PlumeMath.expansionBell(t);

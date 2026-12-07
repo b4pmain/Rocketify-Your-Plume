@@ -33,11 +33,11 @@ public final class StyleTable {
                 0xFFFFF4D8, 0xFFFF9A2E, 0xFFC44A18, 0xFFFFF0B8, 0xFFFF7A1A, 0.95f, 1.05f, false,
                 true, 0xFFFFD86B, 0xFFFF7A22, 0xFFFFB240, 0.78f,
                 0.375, 2.8f, true, true, false, 0, 0, 0, 1.0f, 0f, true);
-        // RCS: compressed gas expands 30 deg even at 1 bar (up to 45 deg in vacuum), no bright white throat disc.
+        // RCS: first half normal with shock diamonds, back half expands 10 deg at 1 bar (up to 45 deg in vacuum); no throat disc.
         TABLE[PlumeStyle.RCS.ordinal()] = new StyleParams(0.5f, 0.5f, ProfileKind.DIAMOND_WAIST, 1f, true,
                 0xFFFFFFFF, 0xFFF2F4FF, 0xFFC8CCD8, 0xFFFFFFFF, 0xFFDDE4FF, 0.48f, 1.4f, false,
                 false, 0, 0, 0, 0f,
-                PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 2f / 3f, 30f, false);
+                0.5, 1.0f, false, false, false, 0, 0, 0, 2f / 3f, 10f, false);
         TABLE[PlumeStyle.ION.ordinal()] = new StyleParams(0.6f, 0.7f, ProfileKind.WIDENING, 2.0f, false,
                 0xFFEAF2FF, 0xFF9EC4FF, 0xFF6C8CD0, 0, 0, 0.5f, 0.8f, false,
                 false, 0, 0, 0, 0f,
