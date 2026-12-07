@@ -33,13 +33,13 @@ public final class StyleTable {
                 0xFFFFF4D8, 0xFFFF9A2E, 0xFFC44A18, 0xFFFFF0B8, 0xFFFF7A1A, 0.95f, 1.05f, false,
                 true, 0xFFFFD86B, 0xFFFF7A22, 0xFFFFB240, 0.78f,
                 0.375, 2.8f, true, true, false, 0, 0, 0, 1.0f, 0f, true);
-        // RCS: cold-gas thruster — tight 5 deg full-cone spread (2.5 deg half-angle, up to 45 deg in vacuum),
-        // 2-3 subtle shock diamonds, translucent nozzle intensifying into dense misty white turbulent gas cloud.
+        // RCS: cold-gas thruster — tight 3 deg full-cone spread (1.5 deg half-angle, up to 45 deg in vacuum),
+        // 2-3 faint shock diamonds, lightly cloudy translucent nozzle intensifying into dense misty white gas cloud.
         // scrollSpeed 0.35 keeps cloud UV flow (~11.2 cycles/s) well below Nyquist so it always flows outward.
         TABLE[PlumeStyle.RCS.ordinal()] = new StyleParams(0.5f, 0.5f, ProfileKind.DIAMOND_WAIST, 1f, true,
-                0xFFFFFFFF, 0xFFE8F2FF, 0xFFAEC8E0, 0x88D8F0FF, 0x88A8D8FF, 0.45f, 0.35f, true,
+                0xFFFFFFFF, 0xFFE8F2FF, 0xFFAEC8E0, 0x44D8F0FF, 0x44A8D8FF, 0.45f, 0.35f, true,
                 false, 0, 0, 0, 0f,
-                0.36, 1.45f, true, false, true, 0xFF78B4E8, 0xFFCCE6FA, 0xFFF2F8FF, 0.08f, 2.5f, false);
+                0.36, 1.45f, true, false, true, 0xFF78B4E8, 0xFFCCE6FA, 0xFFF2F8FF, 0.22f, 1.5f, false);
         TABLE[PlumeStyle.ION.ordinal()] = new StyleParams(0.6f, 0.7f, ProfileKind.WIDENING, 2.0f, false,
                 0xFFEAF2FF, 0xFF9EC4FF, 0xFF6C8CD0, 0, 0, 0.5f, 0.8f, false,
                 false, 0, 0, 0, 0f,

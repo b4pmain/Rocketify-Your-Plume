@@ -79,9 +79,10 @@ class StyleTest {
     void rcsIsHalfSize() {
         StyleParams p = StyleTable.of(PlumeStyle.RCS);
         assertTrue(p.widthMul() == 0.5f && p.lengthMul() == 0.5f);
-        assertTrue(p.nozzleAlphaScale() > 0f && p.nozzleAlphaScale() <= 0.15f,
-                "RCS starts translucent at the nozzle and thickens downstream");
-        assertEquals(2.5f, p.baseExpansionDeg(), 1e-6f, "RCS starts at tight 5 deg full-cone (2.5 deg half-angle) at 1 bar");
+        assertTrue(p.nozzleAlphaScale() >= 0.15f && p.nozzleAlphaScale() <= 0.30f,
+                "RCS starts lightly cloudy/translucent at the nozzle and thickens downstream");
+        assertEquals(1.5f, p.baseExpansionDeg(), 1e-6f, "RCS starts at tight 3 deg full-cone (1.5 deg half-angle) at 1 bar");
+        assertEquals(0x44, (p.diamondArgb() >>> 24) & 0xFF, "RCS shock diamonds are halved in opacity");
         assertTrue(p.scrollSpeed() <= 0.5f, "RCS cloud scroll stays below Nyquist to prevent backward aliasing");
         assertEquals(0.36, p.diamondZoneEnd(), 1e-9, "RCS shows 2-3 shock diamonds near nozzle");
         assertTrue(p.cloudTexture(), "RCS uses cloud texture for cold-gas mist and cloudy splash");
