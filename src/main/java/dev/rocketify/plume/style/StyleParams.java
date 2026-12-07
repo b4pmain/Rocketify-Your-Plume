@@ -33,8 +33,7 @@ public record StyleParams(
         int nozzleArgb,
         int midArgb,
         int tailArgb,
-        float tipAlphaScale,
+        float nozzleAlphaScale,
         float baseExpansionDeg,
-        float baseExpansionStartT,
         boolean nozzleGlow) {
 }

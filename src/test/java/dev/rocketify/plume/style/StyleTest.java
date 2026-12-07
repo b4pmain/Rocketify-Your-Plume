@@ -79,10 +79,13 @@ class StyleTest {
     void rcsIsHalfSize() {
         StyleParams p = StyleTable.of(PlumeStyle.RCS);
         assertTrue(p.widthMul() == 0.5f && p.lengthMul() == 0.5f);
-        assertTrue(p.bodyAlpha() <= 0.6f, "RCS opacity reduced by 1/3");
-        assertEquals(10f, p.baseExpansionDeg(), 1e-6f, "RCS starts at 10 deg expansion at 1 bar");
-        assertEquals(0.5f, p.baseExpansionStartT(), 1e-6f, "RCS expansion starts halfway down the plume at 1 bar");
-        assertEquals(0.5, p.diamondZoneEnd(), 1e-9, "RCS shock diamonds remain in the first half");
+        assertTrue(p.nozzleAlphaScale() > 0f && p.nozzleAlphaScale() < 0.5f,
+                "RCS starts lower opacity at the nozzle and intensifies downstream");
+        assertEquals(5f, p.baseExpansionDeg(), 1e-6f, "RCS starts at 5 deg expansion at 1 bar");
+        assertEquals(0.36, p.diamondZoneEnd(), 1e-9, "RCS shows 2-3 shock diamonds near nozzle");
+        assertTrue(p.cloudTexture(), "RCS uses cloud texture for cold-gas mist and cloudy splash");
+        assertTrue(p.powerFlutter() && p.tailChaos() >= 2.0f, "RCS end plume is strongly turbulent gas");
+        assertTrue(p.axialGradient(), "RCS transitions from icy nozzle tint to dense white cloud");
         assertFalse(p.nozzleGlow(), "RCS has no bright white throat circle");
         assertTrue(StyleTable.of(PlumeStyle.PLASMA).nozzleGlow());
         assertTrue(StyleTable.of(PlumeStyle.METHALOX).nozzleGlow());

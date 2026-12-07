@@ -177,7 +177,6 @@ public final class PlumeMeshBuilder {
     private double bendDirX;
     private double bendDirZ;
     private double expansionTan;
-    private double expansionStartT;
     private double diamondExpansionFade;
     // Per-shell state, set by shell().
     private int shellKind;
@@ -297,7 +296,6 @@ public final class PlumeMeshBuilder {
         cut = cutLength;
         double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
         expansionTan = PlumeMath.expansionTan(expFactor, style.baseExpansionDeg());
-        expansionStartT = PlumeMath.expansionStartT(expFactor, style.baseExpansionStartT());
         diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
         diamondCount = style.diamonds() && diamondExpansionFade > 1e-3
                 ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
@@ -490,7 +488,8 @@ public final class PlumeMeshBuilder {
             ringHalfD[k] = (float) (d / 2);
             // Streaks flow at the exact same speed as the mesh noise.
             ringV[k] = ringHalfD[k] - scroll;
-            float axialAlpha = 1f + (style.tipAlphaScale() - 1f) * t;
+            float axialAlpha = style.nozzleAlphaScale()
+                    + (1f - style.nozzleAlphaScale()) * Math.min(1f, t / 0.55f);
             ringAlpha[k] = alpha * axialAlpha * tailFade(t);
             if (bending) {
                 double offset = bendOffset(d / shape.length);
@@ -752,7 +751,9 @@ public final class PlumeMeshBuilder {
     }
 
     private int splash(Lod lod) {
-        int argb = shape.style.bodyArgb();
+        int argb = shape.style.cloudTexture() && shape.style.axialGradient()
+                ? shape.style.tailArgb()
+                : shape.style.bodyArgb();
         float alphaScale = splashAlphaScale();
         double nx = shape.nx;
         double ny = shape.ny;
@@ -816,6 +817,9 @@ public final class PlumeMeshBuilder {
      */
     private void fillSplashGrid(int segments) {
         int stride = segments + 1;
+        boolean cloudy = shape.style.cloudTexture();
+        float tongueJitter = cloudy ? SPLASH_TONGUE_JITTER * 1.35f : SPLASH_TONGUE_JITTER;
+        float billowLift = cloudy ? SPLASH_BILLOW_LIFT * 1.65f : SPLASH_BILLOW_LIFT;
         for (int b = 0; b < SPLASH_ALPHA.length; b++) {
             int row = b * stride;
             float r = splashRadii[b];
@@ -826,10 +830,10 @@ public final class PlumeMeshBuilder {
                     // Animated chaotic flame tongues around the splash perimeter and billowing lift off the surface.
                     float tongue = jitterHash(shape.seed ^ 0x6A09E667, b, col);
                     float tongueScale = b == 1 ? 0.5f : 1f;
-                    radius *= 1f + SPLASH_TONGUE_JITTER * tongueScale * (2f * tongue - 1f);
+                    radius *= 1f + tongueJitter * tongueScale * (2f * tongue - 1f);
                     float billow = jitterHash(shape.seed ^ 0xBB67AE85, b, col);
                     float liftWeight = b == 1 ? 1f : (b == 2 ? 0.65f : 0.15f);
-                    lift = shape.baseRadius * SPLASH_BILLOW_LIFT * liftWeight * (0.35 + 0.65 * billow);
+                    lift = shape.baseRadius * billowLift * liftWeight * (0.35 + 0.65 * billow);
                 }
                 splashGridRadius[row + col] = radius;
                 splashGridLift[row + col] = lift;
@@ -930,7 +934,7 @@ public final class PlumeMeshBuilder {
             r *= 1 - PINCH_DEPTH * diamondExpansionFade * pinch(t);
         }
         if (expansionTan > 0) {
-            r += PlumeMath.expansionRadius(shape.length, t, expansionTan, expansionStartT);
+            r += shape.length * expansionTan * PlumeMath.expansionBell(t);
         }
         if (shape.hit) {
             r *= 1 + FLARE_GAIN * Math.max(0, Math.min(1, (d / cut - FLARE_START) / (1 - FLARE_START)));

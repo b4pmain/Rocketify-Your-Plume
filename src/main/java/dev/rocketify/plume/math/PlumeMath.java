@@ -264,28 +264,6 @@ public final class PlumeMath {
         return tc * (1.0 + 0.25 * (1.0 - tc));
     }
 
-    /**
-     * Fraction along the plume where expansion begins: {@code baseStartT} at sea level ({@code factor = 0}),
-     * creeping smoothly back to the nozzle/throat ({@code 0}) as {@code factor} approaches 1.
-     */
-    public static double expansionStartT(double factor, double baseStartT) {
-        double f = Double.isNaN(factor) ? 0 : clamp(factor, 0, 1);
-        double base = Double.isNaN(baseStartT) ? 0 : clamp(baseStartT, 0, 0.95);
-        return base * (1.0 - f);
-    }
-
-    /** Radial expansion added at fraction {@code t} for a plume of {@code length}, tangent {@code tan}, starting at {@code startT}. */
-    public static double expansionRadius(double length, double t, double tan, double startT) {
-        if (!(tan > 0) || !(t > startT)) {
-            return 0;
-        }
-        double span = 1.0 - startT;
-        if (!(span > 1e-6)) {
-            return 0;
-        }
-        return length * span * tan * expansionBell((t - startT) / span);
-    }
-
     /** Shock-diamond visibility multiplier as the plume expands with altitude: 1 at sea level, fading smoothly to 0. */
     public static double expansionDiamondFade(double factor) {
         double f = Double.isNaN(factor) ? 0 : clamp(factor, 0, 1);
