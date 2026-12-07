@@ -2,6 +2,7 @@ package dev.rocketify.plume.registry;
 
 import dev.rocketify.plume.RocketifyPlume;
 import dev.rocketify.plume.item.RocketifyPlumeItem;
+import dev.rocketify.plume.item.RocketifyThrusterItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -17,12 +18,17 @@ public final class ModItems {
 
     public static final DeferredItem<RocketifyPlumeItem> ROCKETIFY_PLUME =
             ITEMS.register("rocketify_plume", () -> new RocketifyPlumeItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<RocketifyThrusterItem> ROCKETIFY_THRUSTER =
+            ITEMS.register("rocketify_thruster", () -> new RocketifyThrusterItem(new Item.Properties().stacksTo(1)));
 
     static {
         TABS.register("main", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.rocketify_plume.main"))
                 .icon(() -> ROCKETIFY_PLUME.get().getDefaultInstance())
-                .displayItems((params, output) -> output.accept(ROCKETIFY_PLUME.get()))
+                .displayItems((params, output) -> {
+                    output.accept(ROCKETIFY_PLUME.get());
+                    output.accept(ROCKETIFY_THRUSTER.get());
+                })
                 .build());
     }
 

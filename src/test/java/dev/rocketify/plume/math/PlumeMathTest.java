@@ -183,6 +183,9 @@ class PlumeMathTest {
         assertEquals(0, PlumeMath.expansionFactor(10000, 85000, 5000), 0);
         assertEquals(0, PlumeMath.expansionTan(0), 1e-9);
         assertEquals(Math.tan(Math.toRadians(45)), PlumeMath.expansionTan(1), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(30)), PlumeMath.expansionTan(0, 30), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(37.5)), PlumeMath.expansionTan(0.5, 30), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(45)), PlumeMath.expansionTan(1, 30), 1e-9);
         assertEquals(0, PlumeMath.expansionBell(0), 1e-9);
         assertTrue(PlumeMath.expansionBell(0.5) > 0.5, "slightly bell-shaped expansion flares from nozzle");
         assertEquals(1, PlumeMath.expansionBell(1), 1e-9);

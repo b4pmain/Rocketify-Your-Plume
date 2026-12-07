@@ -29,6 +29,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue PLUME_EXPANSION;
     public static final ModConfigSpec.DoubleValue EXPANSION_MIN_Y;
     public static final ModConfigSpec.DoubleValue EXPANSION_MAX_Y;
+    public static final ModConfigSpec.BooleanValue OVERRIDE_CPS_THRUSTER_AUDIO;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -103,6 +104,9 @@ public final class ClientConfig {
         EXPANSION_MAX_Y = b
                 .comment("World Y altitude where plume expansion reaches full 45 degrees outwards (vacuum).")
                 .defineInRange("expansionMaxY", 85000.0, -2048.0, 1_000_000.0);
+        OVERRIDE_CPS_THRUSTER_AUDIO = b
+                .comment("Override CPS Thruster Audio. Off by default until custom plume-matched sounds are added.")
+                .define("overrideCpsThrusterAudio", false);
         SPEC = b.build();
     }
 

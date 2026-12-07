@@ -89,7 +89,7 @@ class PlumeMeshGoldenTest {
 
     @Test
     void rcsNear() {
-        assertHash(0xE6CF9433CFF417E5L, shape(PlumeStyle.RCS), Lod.NEAR, "rcsNear");
+        assertHash(0x4150AAC5A7A2F165L, shape(PlumeStyle.RCS), Lod.NEAR, "rcsNear");
     }
 
     @Test

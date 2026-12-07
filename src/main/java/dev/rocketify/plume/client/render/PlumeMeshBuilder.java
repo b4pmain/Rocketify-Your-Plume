@@ -295,7 +295,7 @@ public final class PlumeMeshBuilder {
         shellTee = null;
         cut = cutLength;
         double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
-        expansionTan = expFactor > 0 ? PlumeMath.expansionTan(expFactor) : 0;
+        expansionTan = PlumeMath.expansionTan(expFactor, style.baseExpansionDeg());
         diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
         diamondCount = style.diamonds() && diamondExpansionFade > 1e-3
                 ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
@@ -421,7 +421,7 @@ public final class PlumeMeshBuilder {
     }
 
     private boolean glowVisible(StyleParams style) {
-        return style.diamonds() && !invisible(255, Math.min(1f, shape.brightness));
+        return style.nozzleGlow() && !invisible(255, Math.min(1f, shape.brightness));
     }
 
     /** Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1. */

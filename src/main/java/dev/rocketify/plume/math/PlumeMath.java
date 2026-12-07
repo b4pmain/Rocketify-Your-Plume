@@ -241,8 +241,18 @@ public final class PlumeMath {
 
     /** Tangent of the outward expansion half-angle (0..{@link #EXPANSION_MAX_ANGLE_DEG} degrees) for {@code factor}. */
     public static double expansionTan(double factor) {
+        return expansionTan(factor, 0.0);
+    }
+
+    /**
+     * Tangent of the outward expansion half-angle starting at {@code baseDeg} (e.g. 30 deg for compressed-gas RCS at
+     * 1 bar) and increasing linearly with {@code factor} up to {@link #EXPANSION_MAX_ANGLE_DEG} (45 deg in vacuum).
+     */
+    public static double expansionTan(double factor, double baseDeg) {
         double f = Double.isNaN(factor) ? 0 : clamp(factor, 0, 1);
-        return Math.tan(Math.toRadians(EXPANSION_MAX_ANGLE_DEG * f));
+        double base = Double.isNaN(baseDeg) ? 0 : clamp(baseDeg, 0, EXPANSION_MAX_ANGLE_DEG);
+        double deg = base + (EXPANSION_MAX_ANGLE_DEG - base) * f;
+        return deg > 0 ? Math.tan(Math.toRadians(deg)) : 0;
     }
 
     /**

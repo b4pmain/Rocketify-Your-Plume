@@ -1,6 +1,8 @@
 {
   "item.rocketify_plume.rocketify_plume": "Rocketify Plume",
   "item.rocketify_plume.rocketify_plume.tooltip": "Alt + scroll to choose a style; right-click a thruster to apply",
+  "item.rocketify_plume.rocketify_thruster": "Rocket-tify your Thruster",
+  "item.rocketify_plume.rocketify_thruster.tooltip": "Manual thruster audio selector (audio interception coming soon)",
   "rocketify_plume.style.plasma": "Plasma",
   "rocketify_plume.style.methalox": "Methalox",
   "rocketify_plume.style.traditional": "Traditional",

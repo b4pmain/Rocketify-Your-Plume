@@ -80,6 +80,12 @@ class StyleTest {
         StyleParams p = StyleTable.of(PlumeStyle.RCS);
         assertTrue(p.widthMul() == 0.5f && p.lengthMul() == 0.5f);
         assertTrue(p.bodyAlpha() <= 0.6f, "RCS opacity reduced by 1/3");
+        assertEquals(30f, p.baseExpansionDeg(), 1e-6f, "RCS starts at 30 deg expansion at 1 bar");
+        assertFalse(p.nozzleGlow(), "RCS has no bright white throat circle");
+        assertTrue(StyleTable.of(PlumeStyle.PLASMA).nozzleGlow());
+        assertTrue(StyleTable.of(PlumeStyle.METHALOX).nozzleGlow());
+        assertTrue(StyleTable.of(PlumeStyle.TRADITIONAL).nozzleGlow());
+        assertTrue(StyleTable.of(PlumeStyle.SOLID).nozzleGlow());
     }
 
     @Test

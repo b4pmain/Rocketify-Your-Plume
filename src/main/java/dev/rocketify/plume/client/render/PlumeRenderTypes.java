@@ -1,5 +1,6 @@
 package dev.rocketify.plume.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.rocketify.plume.RocketifyPlume;
@@ -54,6 +55,22 @@ public final class PlumeRenderTypes extends RenderType {
         return DEPTH_TYPES[mode.ordinal()];
     }
 
+    /**
+     * Subtle hardware depth-buffer bias (-2 slope, -8 ULP) toward the camera so plumes win 24-bit Z-buffer
+     * quantization ties against the rocket's sublevel hull behind them when SSRD extends the far plane to 200,000.
+     * Close up, 8 ULP is sub-millimetre so foreground terrain and hulls still occlude the plume normally.
+     */
+    private static final LayeringStateShard PLUME_DEPTH_BIAS = new LayeringStateShard(
+            "rocketify_plume_depth_bias",
+            () -> {
+                RenderSystem.polygonOffset(-2.0f, -8.0f);
+                RenderSystem.enablePolygonOffset();
+            },
+            () -> {
+                RenderSystem.polygonOffset(0.0f, 0.0f);
+                RenderSystem.disablePolygonOffset();
+            });
+
     private static RenderType create(RenderMode mode, ResourceLocation texture, String textureName) {
         CompositeState.CompositeStateBuilder state = CompositeState.builder()
                 .setShaderState(shader(mode))
@@ -61,6 +78,7 @@ public final class PlumeRenderTypes extends RenderType {
                 .setTransparencyState(LIGHTNING_TRANSPARENCY)
                 .setCullState(NO_CULL)
                 .setWriteMaskState(COLOR_WRITE)
+                .setLayeringState(PLUME_DEPTH_BIAS)
                 .setOutputState(TRANSLUCENT_TARGET);
         if (mode != RenderMode.EYES) {
             state.setLightmapState(NO_LIGHTMAP);
