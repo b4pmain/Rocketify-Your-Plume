@@ -488,9 +488,19 @@ public final class PlumeMeshBuilder {
             ringHalfD[k] = (float) (d / 2);
             // Streaks flow at the exact same speed as the mesh noise.
             ringV[k] = ringHalfD[k] - scroll;
-            float axialAlpha = style.nozzleAlphaScale()
-                    + (1f - style.nozzleAlphaScale()) * Math.min(1f, t / 0.55f);
-            ringAlpha[k] = alpha * axialAlpha * tailFade(t);
+            float axialAlpha;
+            float fade;
+            if (style.nozzleAlphaScale() < 1f) {
+                // Cold-gas condensation curve: stays translucent near the nozzle, thickens toward the end,
+                // and only fades out in the final 15% so the dense cloud end reads visibly thicker than the throat.
+                float u = Math.min(1f, t / 0.75f);
+                axialAlpha = style.nozzleAlphaScale() + (1f - style.nozzleAlphaScale()) * u * u;
+                fade = t <= 0.85f ? 1f : Math.max(0f, 1f - (t - 0.85f) / 0.15f);
+            } else {
+                axialAlpha = 1f;
+                fade = tailFade(t);
+            }
+            ringAlpha[k] = alpha * axialAlpha * fade;
             if (bending) {
                 double offset = bendOffset(d / shape.length);
                 ringOx[k] = (float) (offset * bendDirX);
