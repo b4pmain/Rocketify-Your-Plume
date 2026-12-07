@@ -22,6 +22,22 @@ public final class PlumeRenderTypes extends RenderType {
     /** Opaque white, so a shaderpack program that discards low alpha still writes the depth hull. */
     public static final ResourceLocation DEPTH = texture("depth");
 
+    /**
+     * Subtle hardware depth-buffer bias (-2 slope, -8 ULP) toward the camera so plumes win 24-bit Z-buffer
+     * quantization ties against the rocket's sublevel hull behind them when SSRD extends the far plane to 200,000.
+     * Close up, 8 ULP is sub-millimetre so foreground terrain and hulls still occlude the plume normally.
+     */
+    private static final LayeringStateShard PLUME_DEPTH_BIAS = new LayeringStateShard(
+            "rocketify_plume_depth_bias",
+            () -> {
+                RenderSystem.polygonOffset(-2.0f, -8.0f);
+                RenderSystem.enablePolygonOffset();
+            },
+            () -> {
+                RenderSystem.polygonOffset(0.0f, 0.0f);
+                RenderSystem.disablePolygonOffset();
+            });
+
     /** Indexed by [mode ordinal][0 = streaks, 1 = cloud]. */
     private static final RenderType[][] TYPES = new RenderType[RenderMode.values().length][2];
     /** Depth-only hull types, indexed by mode ordinal. */
@@ -54,22 +70,6 @@ public final class PlumeRenderTypes extends RenderType {
     public static RenderType depth(RenderMode mode) {
         return DEPTH_TYPES[mode.ordinal()];
     }
-
-    /**
-     * Subtle hardware depth-buffer bias (-2 slope, -8 ULP) toward the camera so plumes win 24-bit Z-buffer
-     * quantization ties against the rocket's sublevel hull behind them when SSRD extends the far plane to 200,000.
-     * Close up, 8 ULP is sub-millimetre so foreground terrain and hulls still occlude the plume normally.
-     */
-    private static final LayeringStateShard PLUME_DEPTH_BIAS = new LayeringStateShard(
-            "rocketify_plume_depth_bias",
-            () -> {
-                RenderSystem.polygonOffset(-2.0f, -8.0f);
-                RenderSystem.enablePolygonOffset();
-            },
-            () -> {
-                RenderSystem.polygonOffset(0.0f, 0.0f);
-                RenderSystem.disablePolygonOffset();
-            });
 
     private static RenderType create(RenderMode mode, ResourceLocation texture, String textureName) {
         CompositeState.CompositeStateBuilder state = CompositeState.builder()
