@@ -35,5 +35,6 @@ public record StyleParams(
         int tailArgb,
         float tipAlphaScale,
         float baseExpansionDeg,
+        float baseExpansionStartT,
         boolean nozzleGlow) {
 }
