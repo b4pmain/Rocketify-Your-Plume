@@ -14,6 +14,7 @@
   "rocketify_plume.audio.auto": "Audio: Auto (Match Plume)",
   "rocketify_plume.audio.methalox_1": "Audio: Methalox 1",
   "rocketify_plume.audio.rcs_1": "Audio: RCS 1",
+  "rocketify_plume.audio.traditional_1": "Audio: Traditional 1",
   "rocketify_plume.message.style": "Applied: %s",
   "rocketify_plume.message.audio": "Applied %s",
   "rocketify_plume.message.override_off": "Rocketify override is off",
@@ -23,5 +24,8 @@
   "subtitles.rocketify_plume.thruster.rcs.start": "RCS thruster fires",
   "subtitles.rocketify_plume.thruster.rcs.fire": "RCS thruster hisses",
   "subtitles.rocketify_plume.thruster.rcs.shutdown": "RCS thruster closes",
+  "subtitles.rocketify_plume.thruster.traditional.start": "Traditional engine ignites",
+  "subtitles.rocketify_plume.thruster.traditional.fire": "Traditional engine roars",
+  "subtitles.rocketify_plume.thruster.traditional.shutdown": "Traditional engine shuts down",
   "itemGroup.rocketify_plume.main": "Rocketify Plume"
 }

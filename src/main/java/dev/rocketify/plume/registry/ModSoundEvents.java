@@ -19,6 +19,9 @@ public final class ModSoundEvents {
     public static final DeferredHolder<SoundEvent, SoundEvent> RCS_START = register("thruster.rcs.start");
     public static final DeferredHolder<SoundEvent, SoundEvent> RCS_FIRE = register("thruster.rcs.fire");
     public static final DeferredHolder<SoundEvent, SoundEvent> RCS_SHUTDOWN = register("thruster.rcs.shutdown");
+    public static final DeferredHolder<SoundEvent, SoundEvent> TRADITIONAL_START = register("thruster.traditional.start");
+    public static final DeferredHolder<SoundEvent, SoundEvent> TRADITIONAL_FIRE = register("thruster.traditional.fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> TRADITIONAL_SHUTDOWN = register("thruster.traditional.shutdown");
 
     private ModSoundEvents() {
     }

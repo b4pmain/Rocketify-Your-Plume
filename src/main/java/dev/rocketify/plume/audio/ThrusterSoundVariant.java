@@ -29,7 +29,13 @@ public enum ThrusterSoundVariant {
      * start = 0.500s (10 ticks, transition at 8 for 2-tick crossfade),
      * shutdown = 1.418s (29 ticks -> 30 lifetime).
      */
-    RCS_1(PlumeStyle.RCS, 10, 8, 30);
+    RCS_1(PlumeStyle.RCS, 10, 8, 30),
+    /**
+     * Traditional kerolox engine variant 1:
+     * start = 0.500s (10 ticks, transition at 8 for 2-tick crossfade),
+     * shutdown = 1.285s (26 ticks -> 27 lifetime).
+     */
+    TRADITIONAL_1(PlumeStyle.TRADITIONAL, 10, 8, 27);
 
     private static final ThrusterSoundVariant[] BY_ID = values();
 

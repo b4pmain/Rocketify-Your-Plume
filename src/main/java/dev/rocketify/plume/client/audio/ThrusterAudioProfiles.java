@@ -32,6 +32,10 @@ public final class ThrusterAudioProfiles {
                 ModSoundEvents.RCS_START,
                 ModSoundEvents.RCS_FIRE,
                 ModSoundEvents.RCS_SHUTDOWN));
+        register(ThrusterSoundVariant.TRADITIONAL_1, new ThrusterSoundProfile(
+                ModSoundEvents.TRADITIONAL_START,
+                ModSoundEvents.TRADITIONAL_FIRE,
+                ModSoundEvents.TRADITIONAL_SHUTDOWN));
     }
 
     private ThrusterAudioProfiles() {

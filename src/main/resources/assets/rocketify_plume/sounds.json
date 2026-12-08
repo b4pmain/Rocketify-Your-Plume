@@ -2,7 +2,10 @@
   "thruster.methalox.start": {
     "subtitle": "subtitles.rocketify_plume.thruster.methalox.start",
     "sounds": [
-      "rocketify_plume:methalox/methalox_start"
+      {
+        "name": "rocketify_plume:methalox/methalox_start",
+        "volume": 1.41
+      }
     ]
   },
   "thruster.methalox.fire": {
@@ -10,6 +13,7 @@
     "sounds": [
       {
         "name": "rocketify_plume:methalox/methalox_fire",
+        "volume": 1.41,
         "stream": false
       }
     ]
@@ -17,13 +21,19 @@
   "thruster.methalox.shutdown": {
     "subtitle": "subtitles.rocketify_plume.thruster.methalox.shutdown",
     "sounds": [
-      "rocketify_plume:methalox/methalox_shutdown"
+      {
+        "name": "rocketify_plume:methalox/methalox_shutdown",
+        "volume": 1.41
+      }
     ]
   },
   "thruster.rcs.start": {
     "subtitle": "subtitles.rocketify_plume.thruster.rcs.start",
     "sounds": [
-      "rocketify_plume:rcs/rcs_start"
+      {
+        "name": "rocketify_plume:rcs/rcs_start",
+        "volume": 1.41
+      }
     ]
   },
   "thruster.rcs.fire": {
@@ -31,6 +41,7 @@
     "sounds": [
       {
         "name": "rocketify_plume:rcs/rcs_fire",
+        "volume": 1.41,
         "stream": false
       }
     ]
@@ -38,7 +49,38 @@
   "thruster.rcs.shutdown": {
     "subtitle": "subtitles.rocketify_plume.thruster.rcs.shutdown",
     "sounds": [
-      "rocketify_plume:rcs/rcs_shutdown"
+      {
+        "name": "rocketify_plume:rcs/rcs_shutdown",
+        "volume": 1.41
+      }
+    ]
+  },
+  "thruster.traditional.start": {
+    "subtitle": "subtitles.rocketify_plume.thruster.traditional.start",
+    "sounds": [
+      {
+        "name": "rocketify_plume:traditional/traditional_start",
+        "volume": 1.41
+      }
+    ]
+  },
+  "thruster.traditional.fire": {
+    "subtitle": "subtitles.rocketify_plume.thruster.traditional.fire",
+    "sounds": [
+      {
+        "name": "rocketify_plume:traditional/traditional_fire",
+        "volume": 1.41,
+        "stream": false
+      }
+    ]
+  },
+  "thruster.traditional.shutdown": {
+    "subtitle": "subtitles.rocketify_plume.thruster.traditional.shutdown",
+    "sounds": [
+      {
+        "name": "rocketify_plume:traditional/traditional_shutdown",
+        "volume": 1.41
+      }
     ]
   }
 }
