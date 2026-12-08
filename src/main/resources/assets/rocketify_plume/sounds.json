@@ -1,0 +1,23 @@
+{
+  "thruster.methalox.start": {
+    "subtitle": "subtitles.rocketify_plume.thruster.methalox.start",
+    "sounds": [
+      "rocketify_plume:methalox/methalox_start"
+    ]
+  },
+  "thruster.methalox.fire": {
+    "subtitle": "subtitles.rocketify_plume.thruster.methalox.fire",
+    "sounds": [
+      {
+        "name": "rocketify_plume:methalox/methalox_fire",
+        "stream": false
+      }
+    ]
+  },
+  "thruster.methalox.shutdown": {
+    "subtitle": "subtitles.rocketify_plume.thruster.methalox.shutdown",
+    "sounds": [
+      "rocketify_plume:methalox/methalox_shutdown"
+    ]
+  }
+}

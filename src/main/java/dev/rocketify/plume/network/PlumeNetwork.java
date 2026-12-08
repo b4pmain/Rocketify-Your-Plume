@@ -40,7 +40,8 @@ public final class PlumeNetwork {
         // Optional: the login config sync already carries these values, so a peer without the channel still works.
         event.registrar(VERSION).optional()
                 .playToClient(ServerValuesPayload.TYPE, ServerValuesPayload.STREAM_CODEC, PlumeNetwork::handle)
-                .playToServer(SelectStylePayload.TYPE, SelectStylePayload.STREAM_CODEC, PlumeNetwork::handleSelectStyle);
+                .playToServer(SelectStylePayload.TYPE, SelectStylePayload.STREAM_CODEC, PlumeNetwork::handleSelectStyle)
+                .playToServer(SelectAudioPayload.TYPE, SelectAudioPayload.STREAM_CODEC, PlumeNetwork::handleSelectAudio);
     }
 
     /** Runs on the server main thread. Only a player holding the tool can change its selection. */
@@ -49,6 +50,15 @@ public final class PlumeNetwork {
         ItemStack stack = player.getMainHandItem();
         if (stack.is(ModItems.ROCKETIFY_PLUME.get())) {
             stack.set(ModDataComponents.SELECTED_STYLE.get(), payload.style());
+        }
+    }
+
+    /** Runs on the server main thread. Only a player holding the thruster audio tool can change its selection. */
+    private static void handleSelectAudio(SelectAudioPayload payload, IPayloadContext context) {
+        Player player = context.player();
+        ItemStack stack = player.getMainHandItem();
+        if (stack.is(ModItems.ROCKETIFY_THRUSTER.get())) {
+            stack.set(ModDataComponents.SELECTED_AUDIO.get(), payload.variant());
         }
     }
 

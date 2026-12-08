@@ -4,13 +4,16 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "AbstractThrusterBlockEntityMixin",
+    "SimulatedThrustAdapterMixin",
     "ThrusterControllerAccessor"
   ],
   "client": [
     "client.ThrusterPlumeRendererMixin",
     "client.SafeBlockEntityRendererMixin",
     "client.LiquidVectorThrusterRendererMixin",
-    "client.ThrusterRendererViewMixin"
+    "client.ThrusterRendererViewMixin",
+    "client.ThrusterLoopSoundControllerMixin",
+    "client.ThrusterSoundStateMixin"
   ],
   "injectors": {
     "defaultRequire": 1

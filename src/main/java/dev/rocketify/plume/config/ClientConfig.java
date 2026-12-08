@@ -105,8 +105,9 @@ public final class ClientConfig {
                 .comment("World Y altitude where plume expansion reaches full 45 degrees outwards (vacuum).")
                 .defineInRange("expansionMaxY", 85000.0, -2048.0, 1_000_000.0);
         OVERRIDE_CPS_THRUSTER_AUDIO = b
-                .comment("Override CPS Thruster Audio. Off by default until custom plume-matched sounds are added.")
-                .define("overrideCpsThrusterAudio", false);
+                .comment("Override CPS Thruster Audio with plume-matched or manually selected custom engine sounds",
+                        "(startup, firing loop, and shutdown when available).")
+                .define("overrideCpsThrusterAudio", true);
         SPEC = b.build();
     }
 

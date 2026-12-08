@@ -1,0 +1,146 @@
+package dev.rocketify.plume.client.picker;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.rocketify.plume.RocketifyPlume;
+import dev.rocketify.plume.audio.ThrusterSoundVariant;
+import dev.rocketify.plume.item.RocketifyThrusterItem;
+import net.minecraft.Util;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.event.InputEvent;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Alt+scroll audio selector overlay for "Rocket-tify your Thruster", mirroring {@link StylePickerOverlay}.
+ */
+public final class AudioPickerOverlay {
+    public static final ResourceLocation LAYER_ID = ResourceLocation.fromNamespaceAndPath(RocketifyPlume.MOD_ID,
+            "audio_picker");
+
+    private static final ThrusterSoundVariant[] VARIANTS = ThrusterSoundVariant.values();
+    private static final int N = VARIANTS.length;
+    private static final int GAP = 10;
+    private static final int PAD = 3;
+    private static final int LABEL_FROM_BOTTOM = 84;
+    private static final int STRIP_FROM_BOTTOM = 98;
+    private static final int AUTO_COLOR = 0xFFE8E8E8;
+
+    private static final Component[] NAMES = new Component[N];
+    private static final int[] BRIGHT = new int[N];
+    private static final int[] DIM = new int[N];
+    private static final int[] WIDTHS = new int[N];
+    private static Language widthsLanguage;
+
+    private static final PickerInput.Scroll SCROLL = new PickerInput.Scroll();
+    private static ThrusterSoundVariant pending;
+    private static long pendingSetMs;
+
+    static {
+        for (int i = 0; i < N; i++) {
+            NAMES[i] = Component.translatable(VARIANTS[i].langKey());
+            BRIGHT[i] = VARIANTS[i].category() == null ? AUTO_COLOR : PickerInput.styleColor(VARIANTS[i].category());
+            DIM[i] = 0x99000000 | (BRIGHT[i] & 0xFFFFFF);
+        }
+    }
+
+    private AudioPickerOverlay() {
+    }
+
+    private static LocalPlayer activePlayer(Minecraft mc) {
+        LocalPlayer player = mc.player;
+        if (player == null || mc.screen != null || player.isSpectator()
+                || !(player.getMainHandItem().getItem() instanceof RocketifyThrusterItem)) {
+            return null;
+        }
+        return player;
+    }
+
+    private static boolean altDown(Minecraft mc) {
+        long window = mc.getWindow().getWindow();
+        return InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_ALT)
+                || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_ALT);
+    }
+
+    private static ThrusterSoundVariant currentVariant(ItemStack stack) {
+        ThrusterSoundVariant stored = RocketifyThrusterItem.selectedAudio(stack);
+        if (pending != null && (pending == stored || Util.getMillis() - pendingSetMs >= PickerInput.PENDING_MS)) {
+            pending = null;
+        }
+        return pending != null ? pending : stored;
+    }
+
+    public static void onScroll(InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = activePlayer(mc);
+        boolean holding = player != null;
+        boolean alt = holding && altDown(mc);
+        double dx = event.getScrollDeltaX();
+        double dy = event.getScrollDeltaY();
+        int steps = SCROLL.consume(holding, alt, dx, dy);
+        if (!PickerInput.applies(holding, alt, dx, dy)) {
+            return;
+        }
+        event.setCanceled(true);
+        if (steps == 0 || !StylePickerNet.canSendAudio()) {
+            return;
+        }
+        ThrusterSoundVariant next = ThrusterSoundVariant.cycle(currentVariant(player.getMainHandItem()), steps);
+        pending = next;
+        pendingSetMs = Util.getMillis();
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                SoundEvents.UI_BUTTON_CLICK.value(), 0.95f + 0.06f * next.ordinal(), 0.35f));
+        StylePickerNet.sendSelectAudio(next);
+    }
+
+    public static void render(GuiGraphics g, DeltaTracker delta) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.options.hideGui) {
+            return;
+        }
+        LocalPlayer player = activePlayer(mc);
+        if (player == null) {
+            return;
+        }
+        Font font = mc.font;
+        int sel = currentVariant(player.getMainHandItem()).ordinal();
+        int cx = g.guiWidth() / 2;
+        int h = g.guiHeight();
+
+        Language lang = Language.getInstance();
+        if (lang != widthsLanguage) {
+            for (int i = 0; i < N; i++) {
+                WIDTHS[i] = font.width(NAMES[i]);
+            }
+            widthsLanguage = lang;
+        }
+
+        if (!altDown(mc)) {
+            g.drawString(font, NAMES[sel], cx - WIDTHS[sel] / 2, h - LABEL_FROM_BOTTOM, BRIGHT[sel]);
+            return;
+        }
+
+        int total = GAP * (N - 1);
+        for (int i = 0; i < N; i++) {
+            total += WIDTHS[i];
+        }
+        int x = cx - total / 2;
+        int y = h - STRIP_FROM_BOTTOM;
+        for (int i = 0; i < N; i++) {
+            if (i == sel) {
+                g.fill(x - PAD, y - PAD, x + WIDTHS[i] + PAD, y + font.lineHeight + PAD - 1, 0x90000000);
+                g.renderOutline(x - PAD, y - PAD, WIDTHS[i] + 2 * PAD, font.lineHeight + 2 * PAD - 1, BRIGHT[i]);
+            }
+            g.drawString(font, NAMES[i], x, y, i == sel ? BRIGHT[i] : DIM[i]);
+            x += WIDTHS[i] + GAP;
+        }
+    }
+}

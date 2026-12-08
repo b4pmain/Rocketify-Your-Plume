@@ -72,6 +72,6 @@ class ConfigRangeTest {
         assertEquals(1.4, ClientConfig.CLUSTER_RADIUS.getDefault());
         assertEquals(10, ClientConfig.COLLISION_RAYS_PER_SECOND.getDefault());
         assertEquals(24, ClientConfig.SPLASH_MAX_RADIUS.getDefault());
-        assertEquals(false, ClientConfig.OVERRIDE_CPS_THRUSTER_AUDIO.getDefault());
+        assertEquals(true, ClientConfig.OVERRIDE_CPS_THRUSTER_AUDIO.getDefault());
     }
 }

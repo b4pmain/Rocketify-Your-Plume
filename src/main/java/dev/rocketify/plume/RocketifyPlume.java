@@ -11,8 +11,13 @@ import dev.rocketify.plume.client.RocketifyPlumeClient;
 import dev.rocketify.plume.config.ClientConfig;
 import dev.rocketify.plume.config.ServerConfig;
 import dev.rocketify.plume.network.PlumeNetwork;
+import dev.rocketify.plume.newton.NewtonConfig;
+import dev.rocketify.plume.newton.plume.SampleScheduler;
 import dev.rocketify.plume.registry.ModDataComponents;
 import dev.rocketify.plume.registry.ModItems;
+import dev.rocketify.plume.registry.ModSoundEvents;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 @Mod(RocketifyPlume.MOD_ID)
 public class RocketifyPlume {
@@ -27,12 +32,21 @@ public class RocketifyPlume {
     public RocketifyPlume(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+        container.registerConfig(ModConfig.Type.COMMON, NewtonConfig.SPEC, "rocketify_plume-newton.toml");
         ModDataComponents.register(modBus);
         ModItems.register(modBus);
+        ModSoundEvents.register(modBus);
         PlumeNetwork.init(modBus);
+        NeoForge.EVENT_BUS.addListener(RocketifyPlume::onServerTickPre);
         // RocketifyPlumeClient is only resolved when this line runs, which never happens on a dedicated server.
         if (FMLEnvironment.dist.isClient()) {
             RocketifyPlumeClient.init(modBus);
+        }
+    }
+
+    private static void onServerTickPre(ServerTickEvent.Pre event) {
+        if (NewtonConfig.isActive()) {
+            SampleScheduler.resetTickBudget(NewtonConfig.MAX_RAYS_PER_TICK.get());
         }
     }
 }

@@ -44,8 +44,9 @@ public final class StyleTable {
                 0xFFEAF2FF, 0xFF9EC4FF, 0xFF6C8CD0, 0, 0, 0.5f, 0.8f, false,
                 false, 0, 0, 0, 0f,
                 PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false);
+        // Vent: billowy cryo/steam vent; scrollSpeed 0.18 (~5.8 cycles/s) avoids Nyquist backward-vortex aliasing.
         TABLE[PlumeStyle.VENT.ordinal()] = new StyleParams(1f, 1f, ProfileKind.WIDENING, 2.5f, false,
-                0xFFF4F4F4, 0xFFE6E6E6, 0xFFCCCCCC, 0, 0, 0.6f, 0.4f, true,
+                0xFFF4F4F4, 0xFFE6E6E6, 0xFFCCCCCC, 0, 0, 0.6f, 0.18f, true,
                 false, 0, 0, 0, 0f,
                 PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false);
         TABLE[PlumeStyle.NONE.ordinal()] = new StyleParams(0f, 0f, ProfileKind.WIDENING, 1f, false,

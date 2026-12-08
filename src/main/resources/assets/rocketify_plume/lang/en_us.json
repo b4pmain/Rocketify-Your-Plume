@@ -2,7 +2,7 @@
   "item.rocketify_plume.rocketify_plume": "Rocketify Plume",
   "item.rocketify_plume.rocketify_plume.tooltip": "Alt + scroll to choose a style; right-click a thruster to apply",
   "item.rocketify_plume.rocketify_thruster": "Rocket-tify your Thruster",
-  "item.rocketify_plume.rocketify_thruster.tooltip": "Manual thruster audio selector (audio interception coming soon)",
+  "item.rocketify_plume.rocketify_thruster.tooltip": "Alt + scroll to choose engine audio; right-click a thruster to apply",
   "rocketify_plume.style.plasma": "Plasma",
   "rocketify_plume.style.methalox": "Methalox",
   "rocketify_plume.style.traditional": "Traditional",
@@ -11,7 +11,13 @@
   "rocketify_plume.style.ion": "Ion",
   "rocketify_plume.style.vent": "Vent",
   "rocketify_plume.style.none": "None",
+  "rocketify_plume.audio.auto": "Audio: Auto (Match Plume)",
+  "rocketify_plume.audio.methalox_1": "Audio: Methalox 1",
   "rocketify_plume.message.style": "Applied: %s",
+  "rocketify_plume.message.audio": "Applied %s",
   "rocketify_plume.message.override_off": "Rocketify override is off",
+  "subtitles.rocketify_plume.thruster.methalox.start": "Methalox engine ignites",
+  "subtitles.rocketify_plume.thruster.methalox.fire": "Methalox engine roars",
+  "subtitles.rocketify_plume.thruster.methalox.shutdown": "Methalox engine shuts down",
   "itemGroup.rocketify_plume.main": "Rocketify Plume"
 }

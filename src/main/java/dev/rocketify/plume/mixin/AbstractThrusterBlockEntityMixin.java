@@ -2,9 +2,14 @@ package dev.rocketify.plume.mixin;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.RocketifyPlume;
+import dev.rocketify.plume.audio.ThrusterSoundVariant;
+import dev.rocketify.plume.config.ServerConfig;
+import dev.rocketify.plume.newton.plume.PlumeCache;
+import dev.rocketify.plume.newton.plume.PlumeCacheHolder;
+import dev.rocketify.plume.newton.plume.PlumeSampler;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.RocketifyStyleHolder;
-import dev.rocketify.plume.config.ServerConfig;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -18,17 +23,26 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Stores the chosen plume style on every CPS thruster and persists it in saves and client sync; suppresses CPS
- * particles behind the override; forwards client ticks to {@link RocketifyPlume#clientThrusterTick}.
+ * Stores the chosen plume style and audio variant on every CPS thruster and persists them in saves and client sync;
+ * suppresses CPS particles behind the override; forwards client ticks to {@link RocketifyPlume#clientThrusterTick}
+ * and server ticks to the integrated NewtonThree {@link PlumeSampler}.
  */
 @Mixin(value = AbstractThrusterBlockEntity.class, remap = false)
-public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyleHolder {
+public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyleHolder, PlumeCacheHolder {
     @Unique
     private static final String ROCKETIFY$KEY = "RocketifyStyle";
+    @Unique
+    private static final String ROCKETIFY$AUDIO_KEY = "RocketifyAudio";
 
     /** -1 means unset. */
     @Unique
     private byte rocketify$style = -1;
+    /** -1 means unset (AUTO — follows plume style). */
+    @Unique
+    private byte rocketify$audio = -1;
+
+    @Unique
+    private final PlumeCache<ServerSubLevel> rocketify$newtonCache = new PlumeCache<>();
 
     @Override
     @Nullable
@@ -41,11 +55,30 @@ public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyle
         rocketify$style = style.id();
     }
 
+    @Override
+    @Nullable
+    public ThrusterSoundVariant rocketify$explicitAudio() {
+        return rocketify$audio < 0 ? null : ThrusterSoundVariant.byId(rocketify$audio);
+    }
+
+    @Override
+    public void rocketify$setAudio(@Nullable ThrusterSoundVariant variant) {
+        rocketify$audio = variant == null ? -1 : variant.id();
+    }
+
+    @Override
+    public PlumeCache<ServerSubLevel> rocketify$newtonCache() {
+        return rocketify$newtonCache;
+    }
+
     @Inject(method = "write", at = @At("TAIL"))
     private void rocketify$writeStyle(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket,
                                       CallbackInfo ci) {
         if (rocketify$style >= 0) {
             compound.putByte(ROCKETIFY$KEY, rocketify$style);
+        }
+        if (rocketify$audio >= 0) {
+            compound.putByte(ROCKETIFY$AUDIO_KEY, rocketify$audio);
         }
     }
 
@@ -53,18 +86,24 @@ public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyle
     private void rocketify$readStyle(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket,
                                      CallbackInfo ci) {
         rocketify$style = compound.contains(ROCKETIFY$KEY) ? compound.getByte(ROCKETIFY$KEY) : -1;
+        rocketify$audio = compound.contains(ROCKETIFY$AUDIO_KEY) ? compound.getByte(ROCKETIFY$AUDIO_KEY) : -1;
     }
 
     /**
-     * Hands every client-side thruster tick to the client plume tracker. RETURN rather than TAIL: on the client,
-     * CPS {@code tick()} returns early right after its sound hook, so its final return is server-only.
+     * Hands client-side ticks to the client plume tracker and server-side ticks to integrated NewtonThree sampling.
+     * RETURN rather than TAIL: on the client, CPS {@code tick()} returns early right after its sound hook.
      */
     @Inject(method = "tick", at = @At("RETURN"))
-    private void rocketify$clientTick(CallbackInfo ci) {
+    private void rocketify$tick(CallbackInfo ci) {
         AbstractThrusterBlockEntity self = (AbstractThrusterBlockEntity) (Object) this;
         Level level = self.getLevel();
-        if (level != null && level.isClientSide() && !self.isRemoved()) {
+        if (level == null || self.isRemoved()) {
+            return;
+        }
+        if (level.isClientSide()) {
             RocketifyPlume.clientThrusterTick.accept(self);
+        } else {
+            PlumeSampler.sample(self, rocketify$newtonCache);
         }
     }
 
