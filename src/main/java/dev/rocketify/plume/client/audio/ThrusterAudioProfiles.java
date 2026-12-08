@@ -28,6 +28,10 @@ public final class ThrusterAudioProfiles {
                 ModSoundEvents.METHALOX_START,
                 ModSoundEvents.METHALOX_FIRE,
                 ModSoundEvents.METHALOX_SHUTDOWN));
+        register(ThrusterSoundVariant.RCS_1, new ThrusterSoundProfile(
+                ModSoundEvents.RCS_START,
+                ModSoundEvents.RCS_FIRE,
+                ModSoundEvents.RCS_SHUTDOWN));
     }
 
     private ThrusterAudioProfiles() {

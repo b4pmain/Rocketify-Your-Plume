@@ -13,12 +13,12 @@ import org.junit.jupiter.api.Test;
 
 class ThrusterSoundVariantTest {
     @Test
-    void methaloxHasDefaultVariantOthersFallBackToCps() {
+    void methaloxAndRcsHaveDefaultVariantsOthersFallBackToCps() {
         assertEquals(ThrusterSoundVariant.METHALOX_1, ThrusterSoundVariant.defaultForStyle(PlumeStyle.METHALOX));
+        assertEquals(ThrusterSoundVariant.RCS_1, ThrusterSoundVariant.defaultForStyle(PlumeStyle.RCS));
         assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.PLASMA));
         assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.TRADITIONAL));
         assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.SOLID));
-        assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.RCS));
         assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.ION));
         assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.VENT));
         assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.NONE));
@@ -27,15 +27,19 @@ class ThrusterSoundVariantTest {
     @Test
     void cycleWrapsBothDirections() {
         assertEquals(ThrusterSoundVariant.METHALOX_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, 1));
-        assertEquals(ThrusterSoundVariant.AUTO, ThrusterSoundVariant.cycle(ThrusterSoundVariant.METHALOX_1, 1));
-        assertEquals(ThrusterSoundVariant.METHALOX_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, -1));
+        assertEquals(ThrusterSoundVariant.RCS_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.METHALOX_1, 1));
+        assertEquals(ThrusterSoundVariant.AUTO, ThrusterSoundVariant.cycle(ThrusterSoundVariant.RCS_1, 1));
+        assertEquals(ThrusterSoundVariant.RCS_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, -1));
     }
 
     @Test
-    void methaloxTimingsMatchFullClipLengths() {
+    void variantTimingsMatchFullClipLengths() {
         assertEquals(10, ThrusterSoundVariant.METHALOX_1.startupLifetimeTicks());
         assertEquals(8, ThrusterSoundVariant.METHALOX_1.startupTransitionTicks());
-        assertEquals(26, ThrusterSoundVariant.METHALOX_1.shutdownLifetimeTicks());
+        assertEquals(27, ThrusterSoundVariant.METHALOX_1.shutdownLifetimeTicks());
+        assertEquals(10, ThrusterSoundVariant.RCS_1.startupLifetimeTicks());
+        assertEquals(8, ThrusterSoundVariant.RCS_1.startupTransitionTicks());
+        assertEquals(30, ThrusterSoundVariant.RCS_1.shutdownLifetimeTicks());
         assertEquals(0, ThrusterSoundVariant.AUTO.startupLifetimeTicks());
         assertEquals(0, ThrusterSoundVariant.AUTO.shutdownLifetimeTicks());
     }

@@ -19,5 +19,26 @@
     "sounds": [
       "rocketify_plume:methalox/methalox_shutdown"
     ]
+  },
+  "thruster.rcs.start": {
+    "subtitle": "subtitles.rocketify_plume.thruster.rcs.start",
+    "sounds": [
+      "rocketify_plume:rcs/rcs_start"
+    ]
+  },
+  "thruster.rcs.fire": {
+    "subtitle": "subtitles.rocketify_plume.thruster.rcs.fire",
+    "sounds": [
+      {
+        "name": "rocketify_plume:rcs/rcs_fire",
+        "stream": false
+      }
+    ]
+  },
+  "thruster.rcs.shutdown": {
+    "subtitle": "subtitles.rocketify_plume.thruster.rcs.shutdown",
+    "sounds": [
+      "rocketify_plume:rcs/rcs_shutdown"
+    ]
   }
 }

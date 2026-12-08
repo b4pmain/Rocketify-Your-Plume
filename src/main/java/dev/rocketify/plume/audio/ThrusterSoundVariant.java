@@ -19,11 +19,17 @@ public enum ThrusterSoundVariant {
     /** Automatically matches the thruster's plume style (falls back to CPS default if that style has no SFX yet). */
     AUTO(null, 0, 0, 0),
     /**
-     * Methalox engine test variant 1:
-     * start = 0.500s (10 ticks -> 10 lifetime, transition at 8 for 2-tick crossfade),
-     * shutdown = 1.285s (25.7 ticks -> 26 lifetime so the full whistle/honk tail plays).
+     * Methalox engine variant 1:
+     * start = 0.500s (10 ticks, transition at 8 for 2-tick crossfade),
+     * shutdown = 1.285s (26 ticks -> 27 lifetime).
      */
-    METHALOX_1(PlumeStyle.METHALOX, 10, 8, 26);
+    METHALOX_1(PlumeStyle.METHALOX, 10, 8, 27),
+    /**
+     * RCS cold-gas thruster variant 1:
+     * start = 0.500s (10 ticks, transition at 8 for 2-tick crossfade),
+     * shutdown = 1.418s (29 ticks -> 30 lifetime).
+     */
+    RCS_1(PlumeStyle.RCS, 10, 8, 30);
 
     private static final ThrusterSoundVariant[] BY_ID = values();
 
