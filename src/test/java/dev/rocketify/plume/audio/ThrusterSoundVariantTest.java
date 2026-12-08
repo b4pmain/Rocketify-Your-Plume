@@ -32,6 +32,15 @@ class ThrusterSoundVariantTest {
     }
 
     @Test
+    void methaloxTimingsMatchFullClipLengths() {
+        assertEquals(14, ThrusterSoundVariant.METHALOX_1.startupLifetimeTicks());
+        assertEquals(12, ThrusterSoundVariant.METHALOX_1.startupTransitionTicks());
+        assertEquals(27, ThrusterSoundVariant.METHALOX_1.shutdownLifetimeTicks());
+        assertEquals(0, ThrusterSoundVariant.AUTO.startupLifetimeTicks());
+        assertEquals(0, ThrusterSoundVariant.AUTO.shutdownLifetimeTicks());
+    }
+
+    @Test
     void codecAndStreamCodecRoundTrip() {
         for (ThrusterSoundVariant v : ThrusterSoundVariant.values()) {
             var json = ThrusterSoundVariant.CODEC.encodeStart(JsonOps.INSTANCE, v).getOrThrow();

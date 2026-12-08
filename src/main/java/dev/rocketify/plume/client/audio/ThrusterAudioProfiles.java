@@ -9,26 +9,33 @@ import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.RocketifyStyleHolder;
 import dev.rocketify.plume.style.ThrusterStyles;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Client-side resolver mapping Rocketify thruster audio variants to cached CPS {@link ThrusterSoundProfile}
- * instances. Profiles are cached by identity because CPS's {@code ThrusterSoundState} compares profiles with
- * {@code !=} to detect switches.
+ * instances and their clip-matched tick durations. Profiles are cached by identity because CPS's
+ * {@code ThrusterSoundState} compares profiles with {@code !=} to detect switches.
  */
 public final class ThrusterAudioProfiles {
     private static final Map<ThrusterSoundVariant, ThrusterSoundProfile> PROFILES =
             new EnumMap<>(ThrusterSoundVariant.class);
+    private static final Map<ThrusterSoundProfile, ThrusterSoundVariant> VARIANTS = new IdentityHashMap<>();
 
     static {
-        PROFILES.put(ThrusterSoundVariant.METHALOX_1, new ThrusterSoundProfile(
+        register(ThrusterSoundVariant.METHALOX_1, new ThrusterSoundProfile(
                 ModSoundEvents.METHALOX_START,
                 ModSoundEvents.METHALOX_FIRE,
                 ModSoundEvents.METHALOX_SHUTDOWN));
     }
 
     private ThrusterAudioProfiles() {
+    }
+
+    private static void register(ThrusterSoundVariant variant, ThrusterSoundProfile profile) {
+        PROFILES.put(variant, profile);
+        VARIANTS.put(profile, variant);
     }
 
     /**
@@ -58,5 +65,20 @@ public final class ThrusterAudioProfiles {
         }
         PlumeStyle style = ThrusterStyles.effectiveStyle(thruster);
         return ThrusterSoundVariant.defaultForStyle(style);
+    }
+
+    public static int startupLifetimeTicks(@Nullable ThrusterSoundProfile profile, int fallback) {
+        ThrusterSoundVariant v = profile == null ? null : VARIANTS.get(profile);
+        return v != null && v.startupLifetimeTicks() > 0 ? v.startupLifetimeTicks() : fallback;
+    }
+
+    public static int startupTransitionTicks(@Nullable ThrusterSoundProfile profile, int fallback) {
+        ThrusterSoundVariant v = profile == null ? null : VARIANTS.get(profile);
+        return v != null && v.startupTransitionTicks() > 0 ? v.startupTransitionTicks() : fallback;
+    }
+
+    public static int shutdownLifetimeTicks(@Nullable ThrusterSoundProfile profile, int fallback) {
+        ThrusterSoundVariant v = profile == null ? null : VARIANTS.get(profile);
+        return v != null && v.shutdownLifetimeTicks() > 0 ? v.shutdownLifetimeTicks() : fallback;
     }
 }

@@ -17,9 +17,13 @@ import org.jetbrains.annotations.Nullable;
  */
 public enum ThrusterSoundVariant {
     /** Automatically matches the thruster's plume style (falls back to CPS default if that style has no SFX yet). */
-    AUTO(null),
-    /** Methalox engine test variant 1 (startup + firing loop + shutdown). */
-    METHALOX_1(PlumeStyle.METHALOX);
+    AUTO(null, 0, 0, 0),
+    /**
+     * Methalox engine test variant 1:
+     * start = 0.651s (13 ticks -> 14 lifetime, transition at 12 for 2-tick crossfade),
+     * shutdown = 1.301s (26 ticks -> 27 lifetime so the full whistle/honk tail plays).
+     */
+    METHALOX_1(PlumeStyle.METHALOX, 14, 12, 27);
 
     private static final ThrusterSoundVariant[] BY_ID = values();
 
@@ -32,9 +36,18 @@ public enum ThrusterSoundVariant {
 
     @Nullable
     private final PlumeStyle category;
+    private final int startupLifetimeTicks;
+    private final int startupTransitionTicks;
+    private final int shutdownLifetimeTicks;
 
-    ThrusterSoundVariant(@Nullable PlumeStyle category) {
+    ThrusterSoundVariant(@Nullable PlumeStyle category,
+                         int startupLifetimeTicks,
+                         int startupTransitionTicks,
+                         int shutdownLifetimeTicks) {
         this.category = category;
+        this.startupLifetimeTicks = startupLifetimeTicks;
+        this.startupTransitionTicks = startupTransitionTicks;
+        this.shutdownLifetimeTicks = shutdownLifetimeTicks;
     }
 
     public byte id() {
@@ -45,6 +58,21 @@ public enum ThrusterSoundVariant {
     @Nullable
     public PlumeStyle category() {
         return category;
+    }
+
+    /** Startup clip lifetime in ticks (0 = use CPS default). */
+    public int startupLifetimeTicks() {
+        return startupLifetimeTicks;
+    }
+
+    /** Tick at which startup transitions into the firing loop (0 = use CPS default). */
+    public int startupTransitionTicks() {
+        return startupTransitionTicks;
+    }
+
+    /** Shutdown clip lifetime in ticks (0 = use CPS default). */
+    public int shutdownLifetimeTicks() {
+        return shutdownLifetimeTicks;
     }
 
     public String langKey() {
