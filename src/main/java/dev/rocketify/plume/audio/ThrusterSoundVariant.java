@@ -20,10 +20,10 @@ public enum ThrusterSoundVariant {
     AUTO(null, 0, 0, 0),
     /**
      * Methalox engine test variant 1:
-     * start = 0.651s (13 ticks -> 14 lifetime, transition at 12 for 2-tick crossfade),
-     * shutdown = 1.301s (26 ticks -> 27 lifetime so the full whistle/honk tail plays).
+     * start = 0.500s (10 ticks -> 10 lifetime, transition at 8 for 2-tick crossfade),
+     * shutdown = 1.285s (25.7 ticks -> 26 lifetime so the full whistle/honk tail plays).
      */
-    METHALOX_1(PlumeStyle.METHALOX, 14, 12, 27);
+    METHALOX_1(PlumeStyle.METHALOX, 10, 8, 26);
 
     private static final ThrusterSoundVariant[] BY_ID = values();
 

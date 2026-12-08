@@ -33,9 +33,9 @@ class ThrusterSoundVariantTest {
 
     @Test
     void methaloxTimingsMatchFullClipLengths() {
-        assertEquals(14, ThrusterSoundVariant.METHALOX_1.startupLifetimeTicks());
-        assertEquals(12, ThrusterSoundVariant.METHALOX_1.startupTransitionTicks());
-        assertEquals(27, ThrusterSoundVariant.METHALOX_1.shutdownLifetimeTicks());
+        assertEquals(10, ThrusterSoundVariant.METHALOX_1.startupLifetimeTicks());
+        assertEquals(8, ThrusterSoundVariant.METHALOX_1.startupTransitionTicks());
+        assertEquals(26, ThrusterSoundVariant.METHALOX_1.shutdownLifetimeTicks());
         assertEquals(0, ThrusterSoundVariant.AUTO.startupLifetimeTicks());
         assertEquals(0, ThrusterSoundVariant.AUTO.shutdownLifetimeTicks());
     }
