@@ -35,7 +35,27 @@ public enum ThrusterSoundVariant {
      * start = 0.500s (10 ticks, transition at 8 for 2-tick crossfade),
      * shutdown = 1.285s (26 ticks -> 27 lifetime).
      */
-    TRADITIONAL_1(PlumeStyle.TRADITIONAL, 10, 8, 27);
+    TRADITIONAL_1(PlumeStyle.TRADITIONAL, 10, 8, 27),
+    /**
+     * Plasma engine variant 1:
+     * start = 0.500s (10 ticks, transition at 8), shutdown = 1.685s (34 ticks -> 35 lifetime).
+     */
+    PLASMA_1(PlumeStyle.PLASMA, 10, 8, 35),
+    /**
+     * Solid rocket motor variant 1:
+     * start = 0.500s (10 ticks, transition at 8), shutdown = 1.685s (34 ticks -> 35 lifetime).
+     */
+    SOLID_1(PlumeStyle.SOLID, 10, 8, 35),
+    /**
+     * Ion thruster variant 1:
+     * start = 0.500s (10 ticks, transition at 8), shutdown = 1.051s (22 ticks -> 23 lifetime).
+     */
+    ION_1(PlumeStyle.ION, 10, 8, 23),
+    /**
+     * Cryo/steam vent variant 1:
+     * start = 0.500s (10 ticks, transition at 8), shutdown = 1.418s (29 ticks -> 30 lifetime).
+     */
+    VENT_1(PlumeStyle.VENT, 10, 8, 30);
 
     private static final ThrusterSoundVariant[] BY_ID = values();
 

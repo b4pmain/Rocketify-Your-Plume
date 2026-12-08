@@ -36,6 +36,22 @@ public final class ThrusterAudioProfiles {
                 ModSoundEvents.TRADITIONAL_START,
                 ModSoundEvents.TRADITIONAL_FIRE,
                 ModSoundEvents.TRADITIONAL_SHUTDOWN));
+        register(ThrusterSoundVariant.PLASMA_1, new ThrusterSoundProfile(
+                ModSoundEvents.PLASMA_START,
+                ModSoundEvents.PLASMA_FIRE,
+                ModSoundEvents.PLASMA_SHUTDOWN));
+        register(ThrusterSoundVariant.SOLID_1, new ThrusterSoundProfile(
+                ModSoundEvents.SOLID_START,
+                ModSoundEvents.SOLID_FIRE,
+                ModSoundEvents.SOLID_SHUTDOWN));
+        register(ThrusterSoundVariant.ION_1, new ThrusterSoundProfile(
+                ModSoundEvents.ION_START,
+                ModSoundEvents.ION_FIRE,
+                ModSoundEvents.ION_SHUTDOWN));
+        register(ThrusterSoundVariant.VENT_1, new ThrusterSoundProfile(
+                ModSoundEvents.VENT_START,
+                ModSoundEvents.VENT_FIRE,
+                ModSoundEvents.VENT_SHUTDOWN));
     }
 
     private ThrusterAudioProfiles() {
