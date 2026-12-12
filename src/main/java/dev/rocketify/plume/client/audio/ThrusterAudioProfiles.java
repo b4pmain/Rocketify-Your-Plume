@@ -79,6 +79,18 @@ public final class ThrusterAudioProfiles {
         return custom != null ? custom : original;
     }
 
+    /**
+     * True when Rocketify audio is on and the thruster resolves to {@link ThrusterSoundVariant#NONE} (chosen
+     * explicitly, or {@code AUTO} on a None plume): CPS is then told the thruster is not firing, so it plays nothing.
+     */
+    public static boolean isSilenced(AbstractThrusterBlockEntity thruster) {
+        if (!ClientConfig.OVERRIDE_CPS_THRUSTER_AUDIO.get() || thruster == null) {
+            return false;
+        }
+        ThrusterSoundVariant variant = resolveVariant(thruster);
+        return variant != null && variant.silent();
+    }
+
     @Nullable
     public static ThrusterSoundVariant resolveVariant(AbstractThrusterBlockEntity thruster) {
         if (thruster instanceof RocketifyStyleHolder holder) {

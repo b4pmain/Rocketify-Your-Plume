@@ -30,6 +30,9 @@ public final class ClientConfig {
     public static final ModConfigSpec.DoubleValue EXPANSION_MIN_Y;
     public static final ModConfigSpec.DoubleValue EXPANSION_MAX_Y;
     public static final ModConfigSpec.BooleanValue OVERRIDE_CPS_THRUSTER_AUDIO;
+    public static final ModConfigSpec.BooleanValue DOPPLER_EFFECT;
+    public static final ModConfigSpec.BooleanValue DISTANCE_LOW_PASS;
+    public static final ModConfigSpec.BooleanValue SOUND_TRAVEL_DELAY;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -108,6 +111,18 @@ public final class ClientConfig {
                 .comment("Override CPS Thruster Audio with plume-matched or manually selected custom engine sounds",
                         "(startup, firing loop, and shutdown when available).")
                 .define("overrideCpsThrusterAudio", true);
+        DOPPLER_EFFECT = b
+                .comment("Shift Rocketify engine sound pitch with relative motion (Doppler): higher while an engine closes in,",
+                        "lower while it moves away.")
+                .define("dopplerEffect", true);
+        DISTANCE_LOW_PASS = b
+                .comment("Muffle the treble of Plasma, Methalox, Traditional and Solid engine sounds with distance, so far",
+                        "engines sound like a bassy rumble (OpenAL EFX low-pass; turns itself off if unsupported).")
+                .define("distanceLowPass", true);
+        SOUND_TRAVEL_DELAY = b
+                .comment("Delay engine ignition and cutoff sounds by the time sound takes to reach you (343 blocks per",
+                        "second), measured once at each ignition and cutoff. You see the flame at once and hear it later.")
+                .define("soundTravelDelay", true);
         SPEC = b.build();
     }
 

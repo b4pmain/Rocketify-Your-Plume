@@ -425,6 +425,40 @@ class PlumeRegistryTest {
     }
 
     @Test
+    void lifecycleWalksWaitingActiveFadingGone() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        s.active = false;
+        registry.add(s);
+        assertEquals(PlumeRegistry.Lifecycle.WAITING, registry.lifecycleOf(s));
+        s.active = true;
+        registry.tick(1);
+        assertEquals(PlumeRegistry.Lifecycle.ACTIVE, registry.lifecycleOf(s));
+        s.active = false;
+        registry.tick(2);
+        assertEquals(PlumeRegistry.Lifecycle.FADING, registry.lifecycleOf(s));
+        s.active = true;
+        registry.tick(3);
+        assertEquals(PlumeRegistry.Lifecycle.ACTIVE, registry.lifecycleOf(s));
+        s.active = false;
+        for (long t = 4; t < 4 + FADE_TICKS + 1; t++) {
+            registry.tick(t);
+        }
+        assertNull(registry.lifecycleOf(s));
+    }
+
+    @Test
+    void waitingSourceThatStaysInactiveIsDroppedWithoutFade() {
+        PlumeRegistry registry = registry();
+        FakeSource s = new FakeSource(1, 0, 0);
+        s.active = false;
+        registry.add(s);
+        registry.tick(1);
+        assertNull(registry.lifecycleOf(s));
+        assertEquals(0, registry.trackedCount());
+    }
+
+    @Test
     void fadeResumesWithoutJump() {
         PlumeRegistry registry = registry();
         FakeSource s = new FakeSource(1, 0, 0);

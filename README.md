@@ -48,9 +48,10 @@ Styles are saved on the thruster by their position in an internal list, and new 
 
 To change the style, use the "Rocketify Plume" item (`rocketify_plume:rocketify_plume`). It has its own icon.
 
-- Hold the item in your main hand and Alt + scroll to pick a style. The hotbar does not move.
-- A coloured label above the hotbar shows the current selection. While you hold Alt it shows the full strip: Plasma, Methalox, Traditional, Solid, RCS, Ion, Vent, None.
-- Each scroll step plays a soft click whose pitch rises along the strip.
+- Hold the item in your main hand. Above the hotbar, in the style of Create's schematic tool, it shows "Hold [LEFT ALT] to Expand" and, below that, the selected style.
+- Hold the expand key (Left Alt by default; rebind it in Controls under Rocketify Plume) to open the panel. It eases in over about a second, fast at first. It shows "[SCROLL] to Cycle Plume Style" with a position counter, a carousel centred on the selection (Plasma, Methalox, Traditional, Solid, RCS, Ion, Vent, None), and a strip with the style's description and "Right-click a thruster to apply." Scroll to pick; the hotbar does not move. The selection's frame stays dim until the server confirms the pick.
+- The "Rocket-tify your Thruster" sound tool uses the same HUD, with sounds in the same order, slot for slot: Plasma 1 through Vent 1, None (silent), then Auto. Auto picks the sound that matches the plume, and a None plume is silent.
+- Each scroll step plays a soft click whose pitch rises along the list.
 - Right-click a CPS thruster to apply the selected style. Right-click no longer cycles. On a multiblock thruster the click applies to its controller.
 - Applying plays a chime at the thruster, and the action bar shows "Applied: <style>". The item only works while `overrideCpsPlumes` is on. The style is saved with the thruster and synced to clients.
 
@@ -146,6 +147,11 @@ NeoForge does not rewrite values already in a config file, so a file made by an 
 | `expansionMinY` | 5000.0 | -2048.0 - 1000000.0 | World Y where altitude expansion starts (0 degrees). |
 | `expansionMaxY` | 85000.0 | -2048.0 - 1000000.0 | World Y where altitude expansion is full (45 degrees). |
 
+| `overrideCpsThrusterAudio` | true | | Use Rocketify engine sounds instead of CPS's. Off means stock CPS sounds, with none of the sound features below. |
+| `dopplerEffect` | true | | Raise the pitch of engines closing in and lower it for engines moving away. |
+| `distanceLowPass` | true | | Muffle the treble of Plasma, Methalox, Traditional and Solid engines with distance, so far engines rumble. |
+| `soundTravelDelay` | true | | Delay ignition and cutoff sounds by the time sound takes to reach you, 343 blocks per second. |
+
 If shaders show the plume wrongly, try another `renderMode`. Which one looks best under a given shaderpack has to be checked in game.
 
 ### Level of detail by size
@@ -232,3 +238,17 @@ MIT licence. Author: itsRobby8158.
 Version 0.3.0 also includes fixes from another contributor (branch `agy-0.3.0`): plumes now draw after the deferred sky pass under shaders, and shock diamonds fade before the tail. Versions 0.3.5 to 0.6.6 were developed on `main`; see `docs/superpowers/changes-0.3.5-0.6.6.md`. Version 0.7.0 is described in `docs/superpowers/changes-0.7.0.md`.
 
 Rocketify Plume builds on Create Propulsion: Simulated, Sable and Create, and is designed for use with Iris and Sodium. It is an independent mod and is not affiliated with them.
+
+## Engine sounds
+
+With `overrideCpsThrusterAudio` on, each thruster plays the sound for its plume style, or the one picked with the sound tool.
+
+- Main engines (Plasma, Methalox, Traditional, Solid) carry 36x CPS's 100-block range, and RCS and Vent 12x; Ion keeps CPS's range. Volume fades with a soft curve over that range, and main engines also lose treble with distance.
+- Sound travels at 343 blocks per second. The distance is measured once at ignition and once at cutoff, so you see a far engine light up and hear it later: about 2.9 s at 1,000 blocks. Each player's game measures its own distance; the server does nothing extra.
+- Pitch follows the Doppler effect as engines move toward or away from you.
+- Each firing loop starts at a different point in its clip (a golden-ratio spread), so several identical engines don't phase into a hollow sound.
+- A thruster only makes sound while it is loaded on your client, so in practice the reach stops at your loaded range.
+
+## For developers
+
+The mod's state machines (picker, plume lifecycle, sound handling) are mapped in [docs/state-machines.md](docs/state-machines.md). Read it before changing any of them.

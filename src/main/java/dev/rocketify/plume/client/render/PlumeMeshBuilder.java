@@ -60,6 +60,8 @@ public final class PlumeMeshBuilder {
     private static final float TAIL_START = 0.7f;
     /** Flutter start fraction for raging liquid plumes (Methalox and Traditional): 5/8 of the plume length. */
     private static final float RAGING_FLUTTER_START = 0.625f;
+    /** Turbulence start for cloud plumes without diamonds (Vent): billowy almost from the nozzle, not a smooth tube. */
+    private static final float CLOUD_CHAOS_START = 0.06f;
     private static final float JITTER = 0.20f;
     /**
      * Tail flutter, whip and splash step rates (Hz, faster on raging styles). Uses crisp stepped hashes advected
@@ -473,7 +475,8 @@ public final class PlumeMeshBuilder {
         // Per shell tail constants.
         float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
                 ? (float) style.diamondZoneEnd()
-                : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START);
+                : (style.cloudTexture() && !style.diamonds() ? CLOUD_CHAOS_START
+                        : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START));
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
         shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
@@ -487,7 +490,7 @@ public final class PlumeMeshBuilder {
             ringRadius[k] = (float) (radiusMul * bodyRadius(d));
             ringHalfD[k] = (float) (d / 2);
             // Streaks flow at the exact same speed as the mesh noise.
-            ringV[k] = ringHalfD[k] - scroll;
+            ringV[k] = ringHalfD[k] / style.flowStretch() - scroll;
             float axialAlpha;
             float fade;
             if (style.nozzleAlphaScale() < 1f) {
@@ -865,7 +868,7 @@ public final class PlumeMeshBuilder {
         float y = (float) (-cut + c * ay + s * by + lift * ny);
         float z = (float) (c * az + s * bz + lift * nz);
         float u = FLOW_U0 + U_SPAN * j / segments;
-        float v = radius / 2 - scroll;
+        float v = radius / 2 / shape.style.flowStretch() - scroll;
         sink.vertex(x, y, z, argb, u, v);
         if (depthSink != null) {
             depthSink.vertex(x, y, z, argb, u, v);

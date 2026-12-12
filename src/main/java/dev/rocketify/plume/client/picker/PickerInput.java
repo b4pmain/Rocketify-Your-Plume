@@ -3,7 +3,7 @@ package dev.rocketify.plume.client.picker;
 import dev.rocketify.plume.style.PlumeStyle;
 import dev.rocketify.plume.style.StyleTable;
 
-/** Pure decisions and colours for the Alt+scroll style picker. No Minecraft types, so it is unit-tested directly. */
+/** Pure decisions and colours for the pickers. No Minecraft types, so it is unit-tested directly. */
 public final class PickerInput {
     /** Lowest relative luminance a label colour may have, so it stays readable on any background. */
     public static final double MIN_LUMINANCE = 0.35;
@@ -23,16 +23,19 @@ public final class PickerInput {
         return Math.abs(dx) > Math.abs(dy) ? dx : dy;
     }
 
-    /** True when the scroll belongs to the picker (tool in the main hand, Alt held, a real delta) and must not reach the hotbar. */
-    public static boolean applies(boolean holdingTool, boolean altDown, double dx, double dy) {
-        return holdingTool && altDown && dominantDelta(dx, dy) != 0;
+    /**
+     * True when the scroll belongs to the picker (tool in the main hand, expand key held, a real delta) and must not
+     * reach the hotbar.
+     */
+    public static boolean applies(boolean holdingTool, boolean expandHeld, double dx, double dy) {
+        return holdingTool && expandHeld && dominantDelta(dx, dy) != 0;
     }
 
     /**
-     * Whether a just-picked style still overrides the stack's: set, different from the stack's, and younger than
+     * Whether a just-picked value still overrides the stack's: set, different from the stack's, and younger than
      * {@link #PENDING_MS}. Once the stack's component equals it (or it is old), the stack is the truth again.
      */
-    public static boolean pendingActive(PlumeStyle stored, PlumeStyle pending, long ageMs) {
+    public static <T> boolean pendingActive(T stored, T pending, long ageMs) {
         return pending != null && pending != stored && ageMs >= 0 && ageMs < PENDING_MS;
     }
 
@@ -44,9 +47,9 @@ public final class PickerInput {
         private double accumulated;
 
         /** Steps to move the selection (0 while a notch is incomplete). Resets when the picker does not apply. */
-        public int consume(boolean holdingTool, boolean altDown, double dx, double dy) {
+        public int consume(boolean holdingTool, boolean expandHeld, double dx, double dy) {
             double delta = dominantDelta(dx, dy);
-            if (!holdingTool || !altDown || !(delta != 0) || Double.isNaN(delta)) {
+            if (!holdingTool || !expandHeld || !(delta != 0) || Double.isNaN(delta)) {
                 accumulated = 0;
                 return 0;
             }
@@ -84,6 +87,20 @@ public final class PickerInput {
             }
         }
         return 0xFFFFFFFF;
+    }
+
+    /** {@code argb} with its alpha scaled by {@code alpha} (clamped to 0..1). */
+    public static int fade(int argb, float alpha) {
+        int a = Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, alpha)));
+        return a << 24 | argb & 0xFFFFFF;
+    }
+
+    /** Opaque blend of two colours' RGB, {@code t} of the way toward {@code b}. */
+    public static int mix(int a, int b, float t) {
+        int r = Math.round((a >> 16 & 0xFF) + ((b >> 16 & 0xFF) - (a >> 16 & 0xFF)) * t);
+        int g = Math.round((a >> 8 & 0xFF) + ((b >> 8 & 0xFF) - (a >> 8 & 0xFF)) * t);
+        int bl = Math.round((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * t);
+        return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
     /** Relative luminance (sRGB weights on linearised channels) of an RGB colour, 0..1. */

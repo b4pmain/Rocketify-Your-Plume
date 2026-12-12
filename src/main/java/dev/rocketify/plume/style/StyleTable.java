@@ -11,48 +11,54 @@ public final class StyleTable {
         //          core (unused since v0.2), body, sheath, diamond, fringe, bodyAlpha, scrollSpeed, cloudTexture,
         //          streaks, streakA, streakB, streakC, streakAlpha,
         //          diamondZoneEnd, tailChaos, powerFlutter, tailStreakBoost, axialGradient, nozzleArgb, midArgb, tailArgb,
-        //          nozzleAlphaScale, baseExpansionDeg, nozzleGlow.
+        //          nozzleAlphaScale, baseExpansionDeg, nozzleGlow, flowStretch.
         // Plasma: classic v0.4.0 methalox-blue-purple look, subtle random orange/blue/purple streaks.
         TABLE[PlumeStyle.PLASMA.ordinal()] = new StyleParams(1f, 1f, ProfileKind.DIAMOND_WAIST, 1f, true,
                 0xFFEDE6FF, 0xFF7A7CFF, 0xFF5A3CC8, 0xFFF2ECFF, 0xFFFF8A70, 0.9f, 1.0f, false,
                 true, 0xFFFF9A3C, 0xFF55A8FF, 0xFFB066FF, 0.35f,
-                PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, true);
+                PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, true, 1f);
         // Methalox (Raptor 3): deep indigo-blue near nozzle (0..1/8) -> original purple (2/8..4/8)
         // -> Traditional orange/purple mix (5/8..8/8), exaggerated tail streaks and 5/8+ raging power^2 flutter.
         TABLE[PlumeStyle.METHALOX.ordinal()] = new StyleParams(1f, 1f, ProfileKind.DIAMOND_WAIST, 1f, true,
                 0xFFEDE6FF, 0xFF7A7CFF, 0xFF5A3CC8, 0xFFF2ECFF, 0xFFFF8A70, 0.9f, 1.0f, false,
                 true, 0xFFFF9A3C, 0xFF55A8FF, 0xFFB066FF, 0.42f,
-                PlumeMath.DIAMOND_ZONE_END, 2.2f, true, true, true, 0xFF4B5BFF, 0xFF7E6AFF, 0xFFFF8238, 1.0f, 0f, true);
+                PlumeMath.DIAMOND_ZONE_END, 2.2f, true, true, true, 0xFF4B5BFF, 0xFF7E6AFF, 0xFFFF8238, 1.0f, 0f, true, 1f);
         // Traditional: orange fire with intense oxidizer blue/purple streaks, exaggerated tail streaks and 5/8+ raging flutter.
         TABLE[PlumeStyle.TRADITIONAL.ordinal()] = new StyleParams(1f, 1f, ProfileKind.DIAMOND_WAIST, 1f, true,
                 0xFFFFF4D8, 0xFFFF8A2A, 0xFFB0401A, 0xFFFFF6C8, 0xFFFF7A1A, 0.95f, 1.0f, false,
                 true, 0xFF3E94FF, 0xFFA84CFF, 0xFF6B5CFF, 0.85f,
-                PlumeMath.DIAMOND_ZONE_END, 2.2f, true, true, false, 0, 0, 0, 1.0f, 0f, true);
+                PlumeMath.DIAMOND_ZONE_END, 2.2f, true, true, false, 0, 0, 0, 1.0f, 0f, true, 1f);
         // Solid: extracted from original Traditional; 3/8 Mach diamonds then chaotic fiery fury.
         TABLE[PlumeStyle.SOLID.ordinal()] = new StyleParams(1f, 1f, ProfileKind.DIAMOND_WAIST, 1f, true,
                 0xFFFFF4D8, 0xFFFF9A2E, 0xFFC44A18, 0xFFFFF0B8, 0xFFFF7A1A, 0.95f, 1.05f, false,
                 true, 0xFFFFD86B, 0xFFFF7A22, 0xFFFFB240, 0.78f,
-                0.375, 2.8f, true, true, false, 0, 0, 0, 1.0f, 0f, true);
+                0.375, 2.8f, true, true, false, 0, 0, 0, 1.0f, 0f, true, 1f);
         // RCS: cold-gas thruster — tight 3 deg full-cone spread (1.5 deg half-angle, up to 45 deg in vacuum),
         // 2-3 faint shock diamonds, lightly cloudy translucent nozzle intensifying into dense misty white gas cloud.
         // scrollSpeed 0.35 keeps cloud UV flow (~11.2 cycles/s) well below Nyquist so it always flows outward.
         TABLE[PlumeStyle.RCS.ordinal()] = new StyleParams(0.5f, 0.5f, ProfileKind.DIAMOND_WAIST, 1f, true,
                 0xFFFFFFFF, 0xFFE8F2FF, 0xFFAEC8E0, 0x44D8F0FF, 0x44A8D8FF, 0.45f, 0.35f, true,
                 false, 0, 0, 0, 0f,
-                0.36, 1.45f, true, false, true, 0xFF78B4E8, 0xFFCCE6FA, 0xFFF2F8FF, 0.22f, 1.5f, false);
+                0.36, 1.45f, true, false, true, 0xFF78B4E8, 0xFFCCE6FA, 0xFFF2F8FF, 0.22f, 1.5f, false, 1f);
         TABLE[PlumeStyle.ION.ordinal()] = new StyleParams(0.6f, 0.7f, ProfileKind.WIDENING, 2.0f, false,
                 0xFFEAF2FF, 0xFF9EC4FF, 0xFF6C8CD0, 0, 0, 0.5f, 0.8f, false,
                 false, 0, 0, 0, 0f,
-                PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false);
-        // Vent: billowy cryo/steam vent; scrollSpeed 0.18 (~5.8 cycles/s) avoids Nyquist backward-vortex aliasing.
-        TABLE[PlumeStyle.VENT.ordinal()] = new StyleParams(1f, 1f, ProfileKind.WIDENING, 2.5f, false,
-                0xFFF4F4F4, 0xFFE6E6E6, 0xFFCCCCCC, 0, 0, 0.6f, 0.18f, true,
+                PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false, 1f);
+        // Vent: white cold-gas jet like a fire extinguisher. A 3 deg full-cone opening (1.5 deg half-angle, up to
+        // 45 deg in vacuum) replaces the old 2.5x widening; billowy turbulence along the whole length (see
+        // PlumeMeshBuilder.CLOUD_CHAOS_START) instead of a smooth tube; a faint white sheath instead of the grey
+        // outline; translucent at the nozzle, thickening into a dense cloud. flowStretch 4 makes the texture lumps 4x
+        // longer, so it can flow outward at about 16 blocks/s (scrollSpeed 0.0625) without the backward-vortex
+        // aliasing a fast, fine texture gets at 20-60 FPS.
+        TABLE[PlumeStyle.VENT.ordinal()] = new StyleParams(1f, 1f, ProfileKind.WIDENING, 1f, false,
+                0xFFF4F4F4, 0xFFF4F6F8, 0x80EEF2F6, 0, 0, 0.62f, 0.0625f, true,
                 false, 0, 0, 0, 0f,
-                PlumeMath.DIAMOND_ZONE_END, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false);
+                PlumeMath.DIAMOND_ZONE_END, 1.7f, false, false, true, 0xFFFFFFFF, 0xFFF3F6F9, 0xFFE6EBF0, 0.5f, 1.5f,
+                false, 4f);
         TABLE[PlumeStyle.NONE.ordinal()] = new StyleParams(0f, 0f, ProfileKind.WIDENING, 1f, false,
                 0, 0, 0, 0, 0, 0f, 0f, false,
                 false, 0, 0, 0, 0f,
-                0, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false);
+                0, 1.0f, false, false, false, 0, 0, 0, 1.0f, 0f, false, 1f);
     }
 
     private StyleTable() {

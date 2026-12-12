@@ -99,7 +99,7 @@ class PlumeMeshGoldenTest {
 
     @Test
     void ventNear() {
-        assertHash(0x843F43E15995941L, shape(PlumeStyle.VENT), Lod.NEAR, "ventNear");
+        assertHash(0x6E6D6D9DFDB9130DL, shape(PlumeStyle.VENT), Lod.NEAR, "ventNear");
     }
 
     @Test
@@ -162,6 +162,6 @@ class PlumeMeshGoldenTest {
     void ventMidLowPower() {
         PlumeShape s = shape(PlumeStyle.VENT);
         s.power = 0.3f;
-        assertHash(0x32515873A97AD1DL, s, Lod.MID, "ventMidLowPower");
+        assertHash(0xC493A9C960E2269L, s, Lod.MID, "ventMidLowPower");
     }
 }

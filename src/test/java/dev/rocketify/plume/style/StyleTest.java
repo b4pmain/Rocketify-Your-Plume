@@ -112,7 +112,7 @@ class StyleTest {
     @Test
     void peakFactor() {
         assertEquals(1.4, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.PLASMA)), 1e-9);
-        assertEquals(2.5, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.VENT)), 1e-9);
+        assertEquals(1.0, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.VENT)), 1e-9); // cone-shaped now (3 deg opening)
         assertEquals(2.0, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.ION)), 1e-9);
     }
 
