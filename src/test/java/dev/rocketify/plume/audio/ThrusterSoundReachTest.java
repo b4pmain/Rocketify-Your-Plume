@@ -9,10 +9,10 @@ import org.junit.jupiter.api.Test;
 
 class ThrusterSoundReachTest {
     @Test
-    void mainEnginesReachThirtySixTimes() {
+    void mainEnginesReachOneHundredFortyFourTimes() {
         for (PlumeStyle s : new PlumeStyle[]{PlumeStyle.PLASMA, PlumeStyle.METHALOX, PlumeStyle.TRADITIONAL,
                 PlumeStyle.SOLID}) {
-            assertEquals(36f, ThrusterSoundReach.rangeMultiplier(s), s.name());
+            assertEquals(144f, ThrusterSoundReach.rangeMultiplier(s), s.name());
         }
     }
 

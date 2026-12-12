@@ -30,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Extends CPS's per-tick thruster sound volume/pitch update for Rocketify engine sounds only (CPS's own sounds are
  * untouched):
  * <ul>
- *   <li>audible range x36 for Plasma/Methalox/Traditional/Solid and x12 for RCS/Vent (Ion unchanged),</li>
+ *   <li>audible range x144 (14.4 km) for Plasma/Methalox/Traditional/Solid and x12 (1.2 km) for RCS/Vent (Ion unchanged),</li>
  *   <li>a soft smoothstep falloff over that range instead of CPS's linear one, and</li>
  *   <li>a Doppler pitch shift from the rate the listener distance changes,</li>
  *   <li>a golden-ratio start point for each firing loop ({@link LoopStartOffsets}), so engines don't phase, and</li>

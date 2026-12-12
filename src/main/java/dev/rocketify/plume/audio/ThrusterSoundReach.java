@@ -29,13 +29,13 @@ public final class ThrusterSoundReach {
     private ThrusterSoundReach() {
     }
 
-    /** Range multiplier on CPS's 100-block reach for an engine category: 36x main engines, 12x RCS/Vent, 1x Ion. */
+    /** Range multiplier on CPS's 100-block reach for an engine category: 144x main engines (14.4 km), 12x RCS/Vent, 1x Ion. */
     public static float rangeMultiplier(@Nullable PlumeStyle style) {
         if (style == null) {
             return 1f;
         }
         return switch (style) {
-            case PLASMA, METHALOX, TRADITIONAL, SOLID -> 36f;
+            case PLASMA, METHALOX, TRADITIONAL, SOLID -> 144f;
             case RCS, VENT -> 12f;
             default -> 1f;
         };

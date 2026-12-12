@@ -28,7 +28,7 @@ A NeoForge 1.21.1 mod for **Create Propulsion: Simulated (CPS)** that replaces t
 
 ### Custom Engine Audio & Sound Physics
 With `overrideCpsThrusterAudio` enabled (on by default), CPS thruster audio is replaced with custom mono 3D startup, firing-loop, and shutdown clips matched to each engine category (Plasma, Methalox, Traditional, Solid, RCS, Ion, Vent, plus silent `None`):
-- **Extended Audible Range & Soft Falloff**: Main engines carry **36×** CPS's 100-block range (`3,600`–`5,400` blocks), RCS and Vent carry **12×** (`1,200`–`1,800` blocks), and Ion keeps CPS's range, with a smooth `1 - smoothstep` attenuation curve.
+- **Extended Audible Range & Soft Falloff**: Main engines carry **144×** CPS's 100-block range (`14,400`–`21,600` blocks / 14.4 km+), RCS and Vent carry **12×** (`1,200`–`1,800` blocks), and Ion keeps CPS's range, with a smooth `1 - smoothstep` attenuation curve.
 - **Speed-of-Sound Travel Delay** (`343 blocks/s`): Distant ignitions and cutoffs arrive after the sound's travel time — you see the flame first and hear the roar later.
 - **Doppler Pitch Shift**: Continuous EMA-smoothed pitch shift across startup, loop, and shutdown based on radial velocity.
 - **OpenAL EFX Distance Low-Pass Filter**: High frequencies roll off with distance on main engines (`Plasma`, `Methalox`, `Traditional`, `Solid`), turning distant launches into a deep rumble (auto-disables cleanly if EFX is unavailable).

@@ -26,7 +26,7 @@ class ThrusterSoundTraitsTest {
         ThrusterSoundTraits t = ThrusterSoundTraits.of(MOD, MOD, "thruster.solid.fire");
         assertEquals(PlumeStyle.SOLID, t.style());
         assertTrue(t.ours() && t.extendsRange() && t.lowPass());
-        assertEquals(36f, t.reach());
+        assertEquals(144f, t.reach());
     }
 
     @Test
