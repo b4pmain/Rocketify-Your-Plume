@@ -105,6 +105,7 @@ public final class PickerOverlay<T> {
     private final PickerSession<T> session = new PickerSession<>();
     private final PickerMotion motion = new PickerMotion();
     private long lastFrameMs = Long.MIN_VALUE;
+    private int lastSelectedSlot = -1;
 
     public PickerOverlay(Spec<T> spec) {
         this.spec = spec;
@@ -169,7 +170,14 @@ public final class PickerOverlay<T> {
         lastFrameMs = now;
         motion.advance(view, dt);
         if (view == PickerMotion.View.HIDDEN) {
+            session.clear();
+            lastSelectedSlot = -1;
             return;
+        }
+        int slot = player.getInventory().selected;
+        if (slot != lastSelectedSlot) {
+            session.clear();
+            lastSelectedSlot = slot;
         }
 
         Font font = mc.font;
@@ -288,12 +296,14 @@ public final class PickerOverlay<T> {
         }
         g.disableScissor();
 
-        // Description strip.
+        // Description strip (scissored inside the dark frame so long lines never overflow on narrow GUI widths).
         boolean canSend = spec.canSend().getAsBoolean();
         int dy = lowerTop + 4;
+        g.enableScissor(x0 + 2, lowerTop, x1 - 2, y1);
         text(g, font, descriptions[sel], x0 + TEXT_INSET, dy, TEXT, alpha);
         text(g, font, canSend ? APPLY_HINT : UNSUPPORTED, x0 + TEXT_INSET, dy + lh + 2,
                 canSend ? TEXT_DIM : WARN, alpha);
+        g.disableScissor();
     }
 
     // Drawing helpers.

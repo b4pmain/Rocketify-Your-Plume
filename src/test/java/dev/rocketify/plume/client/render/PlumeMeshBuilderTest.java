@@ -170,16 +170,20 @@ class PlumeMeshBuilderTest {
 
     @Test
     void splashAlphaScalesWithBodyAlpha() {
-        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / Plasma's bodyAlpha): Plasma keeps 0.9.
+        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / 0.9f); Solid (0.95) and Methalox (explicit orange burn) keep 0.9.
+        float ref = 0.9f;
         float plasma = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
+        float trad = StyleTable.of(PlumeStyle.TRADITIONAL).bodyAlpha();
         float ion = StyleTable.of(PlumeStyle.ION).bodyAlpha();
         float vent = StyleTable.of(PlumeStyle.VENT).bodyAlpha();
-        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.PLASMA));
-        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.TRADITIONAL), "capped at Plasma's alpha");
-        assertEquals(Math.round(255 * 0.9f * ion / plasma), innerSplashAlpha(PlumeStyle.ION));
-        assertEquals(Math.round(255 * 0.9f * vent / plasma), innerSplashAlpha(PlumeStyle.VENT));
-        assertTrue(innerSplashAlpha(PlumeStyle.ION) < innerSplashAlpha(PlumeStyle.PLASMA));
-        assertTrue(innerSplashAlpha(PlumeStyle.VENT) < innerSplashAlpha(PlumeStyle.PLASMA));
+        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.SOLID), "Solid stays capped at 0.9");
+        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.METHALOX), "Methalox orange burn stays full strength");
+        assertEquals(Math.round(255 * 0.9f * plasma / ref), innerSplashAlpha(PlumeStyle.PLASMA));
+        assertEquals(Math.round(255 * 0.9f * trad / ref), innerSplashAlpha(PlumeStyle.TRADITIONAL));
+        assertEquals(Math.round(255 * 0.9f * ion / ref), innerSplashAlpha(PlumeStyle.ION));
+        assertEquals(Math.round(255 * 0.9f * vent / ref), innerSplashAlpha(PlumeStyle.VENT));
+        assertTrue(innerSplashAlpha(PlumeStyle.ION) < innerSplashAlpha(PlumeStyle.SOLID));
+        assertTrue(innerSplashAlpha(PlumeStyle.VENT) < innerSplashAlpha(PlumeStyle.SOLID));
     }
 
     @Test

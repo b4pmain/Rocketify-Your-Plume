@@ -38,5 +38,6 @@ public record StyleParams(
         float nozzleAlphaScale,
         float baseExpansionDeg,
         boolean nozzleGlow,
-        float flowStretch) {
+        float flowStretch,
+        int splashArgb) {
 }

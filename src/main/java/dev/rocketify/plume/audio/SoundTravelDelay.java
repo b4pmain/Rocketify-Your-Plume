@@ -27,6 +27,11 @@ public final class SoundTravelDelay {
     /** Implemented on CPS thruster block entities by a mixin, so each thruster carries its own delay line. */
     public interface Holder {
         SoundTravelDelay rocketify$soundDelay();
+
+        /** Existing delay line without allocating one, or null when never created. */
+        default SoundTravelDelay rocketify$existingSoundDelay() {
+            return rocketify$soundDelay();
+        }
     }
 
     private boolean initialized;

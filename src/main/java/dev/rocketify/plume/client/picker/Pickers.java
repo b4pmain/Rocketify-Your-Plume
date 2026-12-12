@@ -16,7 +16,7 @@ public final class Pickers {
     /** Label colour for the sound picker's Auto entry. */
     public static final int AUTO_COLOR = 0xFFE8E8E8;
 
-    /** Plume style picker for the "Rocketify Plume" tool. */
+    /** Plume style picker for the "Thruster Plume Tweaker" tool. */
     public static final PickerOverlay<PlumeStyle> STYLE = new PickerOverlay<>(new PickerOverlay.Spec<>(
             id("style_picker"),
             Component.translatable("rocketify_plume.picker.style.cycle"),
@@ -31,7 +31,7 @@ public final class Pickers {
             StylePickerNet::canSend,
             StylePickerNet::sendSelectStyle));
 
-    /** Engine sound picker for the "Rocket-tify your Thruster" tool. */
+    /** Engine sound picker for the "Thruster Sound Tuner" tool. */
     public static final PickerOverlay<ThrusterSoundVariant> AUDIO = new PickerOverlay<>(new PickerOverlay.Spec<>(
             id("audio_picker"),
             Component.translatable("rocketify_plume.picker.audio.cycle"),

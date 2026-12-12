@@ -148,15 +148,27 @@ public final class PlumeMath {
     /** Overload with a custom shock-diamond zone fraction {@code zoneEnd} (e.g. {@code 0.375} for Solid). */
     public static int diamondCells(double length, double baseRadius, double cut, int maxDiamonds, double zoneEnd,
                                    double[] outCenterT, double[] outHalfLengthT, double[] outRadius, double[] outAlpha) {
+        return diamondCells(length, baseRadius, cut, maxDiamonds, zoneEnd, 1.0,
+                outCenterT, outHalfLengthT, outRadius, outAlpha);
+    }
+
+    /**
+     * Overload with custom {@code zoneEnd} and {@code spacingMul} ({@code >= 1}; wider spacing on clustered engines
+     * makes shock diamonds less frequent before shear-layer turbulence breaks them up).
+     */
+    public static int diamondCells(double length, double baseRadius, double cut, int maxDiamonds, double zoneEnd,
+                                   double spacingMul,
+                                   double[] outCenterT, double[] outHalfLengthT, double[] outRadius, double[] outAlpha) {
         int limit = Math.min(maxDiamonds, Math.min(Math.min(outCenterT.length, outHalfLengthT.length),
                 Math.min(outRadius.length, outAlpha.length)));
         double clampedZone = clamp(zoneEnd, 0, 1);
+        double spacing = spacingMul > 1.0 ? spacingMul : 1.0;
         double end = Math.min(cut, length * clampedZone);
         double fadeStart = Math.min(DIAMOND_FADE_START, clampedZone * 0.4);
         double s = 0;
         int count = 0;
         while (count < limit) {
-            double cell = 2 * 2 * baseRadius * diamondProfile(s / length) * Math.pow(1.08, count);
+            double cell = 2 * 2 * baseRadius * spacing * diamondProfile(s / length) * Math.pow(1.08, count);
             if (!(s + cell <= end)) {
                 break;
             }
@@ -171,6 +183,21 @@ public final class PlumeMath {
             count++;
         }
         return count;
+    }
+
+    /**
+     * Cluster/multiblock turbulence factor in [0, 1]: 0 for a single 1x1 engine (untouched baseline), slight shift
+     * for single multiblocks (2x2 ~0.21, 3x3 ~0.41), rising logarithmically to 1.0 for large clusters (~20 engines).
+     */
+    public static double clusterTurbulenceFactor(int memberCount, double engineEquivalent) {
+        if (memberCount <= 1 && !(engineEquivalent > 1.0)) {
+            return 0.0;
+        }
+        double eq = Math.max(1.0, Double.isFinite(engineEquivalent) ? engineEquivalent : 1.0);
+        double eff = memberCount > 1
+                ? Math.max(memberCount, eq)
+                : 1.0 + 0.30 * (eq - 1.0);
+        return clamp(Math.log(eff) / Math.log(20.0), 0.0, 1.0);
     }
 
     /** Half-angle of a cone with the given base radius and length, in degrees. */

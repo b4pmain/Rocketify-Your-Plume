@@ -85,6 +85,12 @@ public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyle
         return rocketify$soundDelay;
     }
 
+    @Override
+    @Nullable
+    public SoundTravelDelay rocketify$existingSoundDelay() {
+        return rocketify$soundDelay;
+    }
+
     @Inject(method = "write", at = @At("TAIL"))
     private void rocketify$writeStyle(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket,
                                       CallbackInfo ci) {

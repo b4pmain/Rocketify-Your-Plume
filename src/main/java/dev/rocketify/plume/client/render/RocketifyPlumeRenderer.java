@@ -147,6 +147,10 @@ public final class RocketifyPlumeRenderer {
         shape.brightness = cluster.drawnBrightness;
         shape.power = cluster.power;
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
+        if (cluster.style != PlumeStyle.ION && cluster.style != PlumeStyle.NONE) {
+            shape.clusterTurbulence = (float) PlumeMath.clusterTurbulenceFactor(
+                    cluster.count, cluster.engineEquivalent);
+        }
         applyBend(shape);
 
         // Coarsen-only by on-screen size: never finer than plain distance would give, with hysteresis against popping.

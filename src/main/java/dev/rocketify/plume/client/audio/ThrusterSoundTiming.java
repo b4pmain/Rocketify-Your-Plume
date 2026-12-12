@@ -19,6 +19,12 @@ public final class ThrusterSoundTiming {
 
     public static boolean audiblyFiring(AbstractThrusterBlockEntity thruster, boolean firing) {
         if (!ClientConfig.OVERRIDE_CPS_THRUSTER_AUDIO.get()) {
+            // Keep any previously allocated delay line synced with the real state so toggling override off/on
+            // never replays stale in-flight ignition/cutoff transitions.
+            SoundTravelDelay existing = ((SoundTravelDelay.Holder) thruster).rocketify$existingSoundDelay();
+            if (existing != null) {
+                existing.reset(firing);
+            }
             return firing;
         }
         boolean audible = firing && !ThrusterAudioProfiles.isSilenced(thruster);

@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Custom thruster audio variants grouped by {@link PlumeStyle} category.
  * {@link #AUTO} follows the thruster's active plume style; explicit variants override the audio manually via the
- * "Rocket-tify your Thruster" tool.
+ * "Thruster Sound Tuner" tool.
  *
  * <p>Enum ordinals are persisted in NBT on thrusters — never reorder existing entries; append new variants at the end.
  */

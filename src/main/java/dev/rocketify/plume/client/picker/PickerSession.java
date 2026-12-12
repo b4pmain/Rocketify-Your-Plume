@@ -46,4 +46,9 @@ public final class PickerSession<T> {
         pendingSetMs = nowMs;
         return next;
     }
+
+    /** Drops any pending pick (e.g. when the picker hides or the player switches hotbar slots). */
+    public void clear() {
+        pending = null;
+    }
 }

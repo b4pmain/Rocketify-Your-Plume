@@ -37,4 +37,14 @@ class PickerSessionTest {
         assertEquals(PlumeStyle.PLASMA, s.shown(PlumeStyle.PLASMA, PickerInput.PENDING_MS));
         assertEquals(PickerSession.Echo.SYNCED, s.echo(PlumeStyle.PLASMA, PickerInput.PENDING_MS));
     }
+
+    @Test
+    void clearDropsPendingImmediately() {
+        PickerSession<PlumeStyle> s = new PickerSession<>();
+        s.pick(PlumeStyle.PLASMA, 1, 0, PlumeStyle::cycle);
+        assertEquals(PickerSession.Echo.AWAITING_ECHO, s.echo(PlumeStyle.PLASMA, 10));
+        s.clear();
+        assertEquals(PlumeStyle.SOLID, s.shown(PlumeStyle.SOLID, 20));
+        assertEquals(PickerSession.Echo.SYNCED, s.echo(PlumeStyle.SOLID, 20));
+    }
 }
