@@ -37,8 +37,23 @@ public final class NewtonConfig {
     public static final ModConfigSpec.BooleanValue SCALE_CONE_WITH_PLUME = BUILDER
             .comment("Take push cone length/width from Rocketify Plume when its visual override is on.")
             .define("scaleConeWithPlume", true);
+    public static final ModConfigSpec.BooleanValue SPLASH_PUSH_ENABLED = BUILDER
+            .comment("Also push other Sable sublevels caught inside the radial collision disk/cylinder when exhaust hits a surface.")
+            .define("splashPushEnabled", true);
+    public static final ModConfigSpec.IntValue SPLASH_RAYS = BUILDER
+            .comment("Radial rays sampled around the collision disk/cylinder when another sublevel is nearby.")
+            .defineInRange("splashRays", 8, 4, 32);
+    public static final ModConfigSpec.DoubleValue SPLASH_SPREAD = BUILDER
+            .comment("How wide the collision push disk spreads per block of remaining plume length.")
+            .defineInRange("splashSpread", 0.35, 0.0, 2.0);
+    public static final ModConfigSpec.DoubleValue SPLASH_MAX_RADIUS = BUILDER
+            .comment("Maximum outer radius, in blocks, of the radial collision push disk/cylinder.")
+            .defineInRange("splashMaxRadius", 24.0, 1.0, 64.0);
+    public static final ModConfigSpec.DoubleValue SPLASH_FORCE_MULTIPLIER = BUILDER
+            .comment("Multiplier applied to radial collision-disk push relative to direct cone push.")
+            .defineInRange("splashForceMultiplier", 0.75, 0.0, 5.0);
     public static final ModConfigSpec.BooleanValue DEBUG_CONE = BUILDER
-            .comment("Draw each active thruster's push cone (debug).")
+            .comment("Draw each active thruster's push cone and collision disk gizmos (debug).")
             .define("debugCone", false);
 
     public static final ModConfigSpec SPEC = BUILDER.build();

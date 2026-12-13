@@ -40,7 +40,11 @@ Two creative-tab tools share a Create-inspired animated picker HUD:
 - **Thruster Sound Tuner** (`rocketify_plume:rocketify_thruster`): Same HUD and workflow to manually override a thruster's sound variant (`Plasma 1`–`Vent 1`, `None`, or `Auto` to follow the plume style).
 
 ### Integrated NewtonThree Exhaust Physics
-Exhaust plume impingement forces on other Sable sublevels are built directly into Rocketify Plume (no separate NewtonThree installation required). If the standalone `newtonthree` mod is still installed, Rocketify Plume automatically yields to it so forces are never doubled.
+Exhaust plume impingement forces on other Sable sublevels are built directly into Rocketify Plume (no separate NewtonThree installation required):
+- **Direct Exhaust Cone + Radial Collision Disk/Cylinder**: Other sublevels directly in the exhaust cone are pushed along the exhaust axis; when exhaust strikes terrain or another ship, it also deflects outward into a radial collision cylinder/donut matching the visual splash, pushing nearby sublevels radially outward with slight upward billow lift.
+- **Zero-Cost Broadphase**: Lone rockets with no other Sable sublevels inside the exhaust/splash reach box cast zero server raycasts.
+- **Iris-Safe Debug Gizmos**: Enabling `debugCone` renders nozzle anchor cubes, exhaust cones, and radial collision cylinder/donut wireframes (with force spokes) cleanly in both vanilla and Iris shaderpacks.
+- If the standalone `newtonthree` mod is still installed, Rocketify Plume automatically yields to it so forces are never doubled.
 
 ---
 
@@ -90,10 +94,14 @@ Synced automatically to clients on login and live on file reload.
 | `enabled` | `true` | | Master switch for exhaust plume push on other Sable sublevels. |
 | `plumeLength` / `plumeHalfAngleDeg` | `16.0` / `10.0` | `1`–`64` / `0`–`45` | Fixed push cone dimensions when `scaleConeWithPlume` is off. |
 | `scaleConeWithPlume` | `true` | | Match push cone size to Rocketify Plume dimensions. |
+| `splashPushEnabled` | `true` | | Push nearby Sable sublevels caught inside the radial collision disk/cylinder on surface impact. |
+| `splashRays` | `8` | `4` – `32` | Radial rays cast around the collision cylinder when another sublevel is nearby. |
+| `splashSpread` / `splashMaxRadius` | `0.35` / `24.0` | `0`–`2` / `1`–`64` | Collision push disk spread per block of remaining plume and outer radius cap. |
+| `splashForceMultiplier` | `0.75` | `0.0` – `5.0` | Multiplier applied to radial collision-disk push relative to direct cone push. |
 | `sampleRays` / `sampleIntervalTicks` | `9` / `2` | `1`–`32` / `1`–`20` | Rays per thruster sample and sampling cadence. |
 | `falloffExponent` / `plumeForceMultiplier` | `2.0` / `1.0` | `0.1`–`8.0` / `0.0`–`10.0` | Distance falloff curve `(1 - d/L)^k` and force multiplier. |
 | `maxRaysPerTick` | `512` | `0` – `8192` | Global per-tick server raycast budget. |
-| `debugCone` | `false` | | Render active thruster push cones for debugging. |
+| `debugCone` | `false` | | Render Iris-compatible wireframe gizmos for active exhaust cones and collision disks. |
 
 ---
 
