@@ -84,12 +84,12 @@ class PlumeMeshGoldenTest {
 
     @Test
     void traditionalNear() {
-        assertHash(0x9D9A99DABFBBC521L, shape(PlumeStyle.TRADITIONAL), Lod.NEAR, "traditionalNear");
+        assertHash(0xA4452C43F3353AA9L, shape(PlumeStyle.TRADITIONAL), Lod.NEAR, "traditionalNear");
     }
 
     @Test
     void rcsNear() {
-        assertHash(0x5577AED9F232ED45L, shape(PlumeStyle.RCS), Lod.NEAR, "rcsNear");
+        assertHash(0x695E1962E513B225L, shape(PlumeStyle.RCS), Lod.NEAR, "rcsNear");
     }
 
     @Test
@@ -104,12 +104,12 @@ class PlumeMeshGoldenTest {
 
     @Test
     void methaloxNear() {
-        assertHash(0x5943FFF056003451L, shape(PlumeStyle.METHALOX), Lod.NEAR, "methaloxNear");
+        assertHash(0xF9F7531B4445BABDL, shape(PlumeStyle.METHALOX), Lod.NEAR, "methaloxNear");
     }
 
     @Test
     void solidNear() {
-        assertHash(0xFEA54BA277C35E2DL, shape(PlumeStyle.SOLID), Lod.NEAR, "solidNear");
+        assertHash(0x1DF40058CB4B213DL, shape(PlumeStyle.SOLID), Lod.NEAR, "solidNear");
     }
 
     @Test
@@ -118,17 +118,17 @@ class PlumeMeshGoldenTest {
         s.bendX = 0.6f;
         s.bendZ = 0.8f;
         s.bendAngleRad = 0.5f;
-        assertHash(0xEE31A1CF6BE404CDL, s, Lod.MID, "methaloxMidBent");
+        assertHash(0x3B155E92561A1B95L, s, Lod.MID, "methaloxMidBent");
     }
 
     @Test
     void traditionalNearHit() {
-        assertHash(0xD0B6E1F47C98A305L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.NEAR, "traditionalNearHit");
+        assertHash(0xF6F619E189170C15L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.NEAR, "traditionalNearHit");
     }
 
     @Test
     void traditionalFarHit() {
-        assertHash(0xDC7996D6E8413749L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.FAR, "traditionalFarHit");
+        assertHash(0xD7D2BFA3D0130A89L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.FAR, "traditionalFarHit");
     }
 
     @Test
@@ -147,7 +147,7 @@ class PlumeMeshGoldenTest {
     void methaloxNearHalfPower() {
         PlumeShape s = shape(PlumeStyle.METHALOX);
         s.power = 0.5f;
-        assertHash(0xCB556576B062DA71L, s, Lod.NEAR, "methaloxNearHalfPower");
+        assertHash(0x1BDCCC858901FF9L, s, Lod.NEAR, "methaloxNearHalfPower");
     }
 
     @Test

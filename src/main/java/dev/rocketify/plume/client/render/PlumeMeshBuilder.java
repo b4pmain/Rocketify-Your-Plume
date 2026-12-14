@@ -58,8 +58,10 @@ public final class PlumeMeshBuilder {
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
-    /** Flutter start fraction for non-Plasma/non-Ion plumes: 2/8 of the plume length (~3rd shock diamond). */
-    private static final float RAGING_FLUTTER_START = 0.25f;
+    /** Flutter start fraction for smaller non-Plasma/non-Ion plumes: 3/8 from nozzle (5/8 of plume length flutters). */
+    private static final float RAGING_FLUTTER_START = 0.375f;
+    /** Earliest flutter start for large clusters (20+ engines): 1/8 from nozzle (7/8 of plume length flutters). */
+    private static final float CLUSTER_CHAOS_START = 0.125f;
     /** Overall flutter multiplier applied across all styles except Plasma and Ion. */
     private static final float OVERALL_FLUTTER_MUL = 1.5f;
     /** Turbulence start for cloud plumes without diamonds (Vent): billowy almost from the nozzle, not a smooth tube. */
@@ -506,7 +508,8 @@ public final class PlumeMeshBuilder {
         shellArgb = argb;
         shellU0 = kind == SHELL_STREAK ? LINES_U0 : FLOW_U0;
         // Per shell tail constants. Plasma and Ion stay smooth/laminar (TAIL_START, 1x flutter);
-        // all other styles start ramping flutter at 2/8 (~3rd shock) with 1.5x overall movement
+        // all other styles flutter across 5/8 of length on smaller plumes (starting at 3/8 from nozzle) and
+        // smoothly pull onset to 1/8 (7/8 of length fluttering) on 20+ engine clusters, keeping 1.5x strength
         // (Vent stays billowy from CLOUD_CHAOS_START near the nozzle).
         boolean isPlasmaOrIon = !style.powerFlutter() && !style.cloudTexture();
         float chaosStart;
@@ -518,6 +521,9 @@ public final class PlumeMeshBuilder {
             chaosStart = RAGING_FLUTTER_START;
         }
         float clusterFactor = isPlasmaOrIon ? 0f : Math.max(0f, Math.min(1f, shape.clusterTurbulence));
+        if (clusterFactor > 0f && chaosStart > CLUSTER_CHAOS_START) {
+            chaosStart -= (chaosStart - CLUSTER_CHAOS_START) * clusterFactor;
+        }
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
         float overallFlutterMul = isPlasmaOrIon ? 1f : OVERALL_FLUTTER_MUL;

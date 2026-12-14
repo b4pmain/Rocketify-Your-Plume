@@ -419,12 +419,13 @@ class PlumeMeshBuilderTest {
                     excluded + " is excluded from cluster turbulence scaling");
         }
 
-        // Non-Plasma/non-Ion styles (e.g. Methalox) start ramping flutter at 2/8 (~3rd shock) with 1.5x overall
-        // amplitude, while big clusters keep controlled (damped) lateral whip instead of blowing up.
+        // Non-Plasma/non-Ion styles (e.g. Methalox) flutter across 5/8 of length on smaller plumes (starting at 3/8)
+        // and across 7/8 on 20+ clusters (starting at 1/8), while keeping 1.5x strength and damped lateral whip.
         PlumeShape methalox = shape(PlumeStyle.METHALOX, 20, 20);
         PlumeShape bigMethalox = shape(PlumeStyle.METHALOX, 20, 20);
         bigMethalox.clusterTurbulence = 1.0f;
-        boolean flutterAtThirdShock = false;
+        boolean singleFlutterPastThreeEighths = false;
+        boolean clusterFlutterPastOneEighth = false;
         double singleMaxTipOffset = 0;
         double clusterMaxTipOffset = 0;
         for (int window = 0; window < 20; window++) {
@@ -436,19 +437,32 @@ class PlumeMeshBuilderTest {
                 V v1 = singleBodyNext.get(i);
                 double t = -v0.y() / 20.0;
                 double diff = Math.hypot(v0.x() - v1.x(), v0.z() - v1.z());
-                if (t <= 0.25) {
-                    assertEquals(0.0, diff, 1e-5, "Methalox stays steady before 2/8 at t=" + t);
-                } else if (t < 0.37 && diff > 1e-3) {
-                    flutterAtThirdShock = true;
+                if (t <= 0.375) {
+                    assertEquals(0.0, diff, 1e-5, "Single Methalox stays steady before 3/8 at t=" + t);
+                } else if (t < 0.5 && diff > 1e-3) {
+                    singleFlutterPastThreeEighths = true;
+                }
+            }
+            List<V> clusterBody = shellSlice(record(bigMethalox, Lod.NEAR, time).vertices, Lod.NEAR, 0);
+            List<V> clusterBodyNext = shellSlice(record(bigMethalox, Lod.NEAR, time + 0.05f).vertices, Lod.NEAR, 0);
+            for (int i = 0; i < clusterBody.size(); i++) {
+                V v0 = clusterBody.get(i);
+                V v1 = clusterBodyNext.get(i);
+                double t = -v0.y() / 20.0;
+                double diff = Math.hypot(v0.x() - v1.x(), v0.z() - v1.z());
+                if (t <= 0.125) {
+                    assertEquals(0.0, diff, 1e-5, "Clustered Methalox stays steady before 1/8 at t=" + t);
+                } else if (t < 0.25 && diff > 1e-3) {
+                    clusterFlutterPastOneEighth = true;
                 }
             }
             double[] singleTip = ringCentroid(singleBody, 20.0);
-            double[] clusterTip = ringCentroid(
-                    shellSlice(record(bigMethalox, Lod.NEAR, time).vertices, Lod.NEAR, 0), 20.0);
+            double[] clusterTip = ringCentroid(clusterBody, 20.0);
             singleMaxTipOffset = Math.max(singleMaxTipOffset, Math.hypot(singleTip[0], singleTip[1]));
             clusterMaxTipOffset = Math.max(clusterMaxTipOffset, Math.hypot(clusterTip[0], clusterTip[1]));
         }
-        assertTrue(flutterAtThirdShock, "Methalox starts fluttering right past 2/8 (~3rd shock)");
+        assertTrue(singleFlutterPastThreeEighths, "Single Methalox flutters across final 5/8 (past 3/8)");
+        assertTrue(clusterFlutterPastOneEighth, "20+ cluster Methalox flutters across final 7/8 (past 1/8)");
         assertTrue(singleMaxTipOffset > 0.1, "Methalox has visible tip whip: " + singleMaxTipOffset);
         assertTrue(clusterMaxTipOffset < singleMaxTipOffset,
                 "Big cluster lateral whip stays damped (" + clusterMaxTipOffset + " vs " + singleMaxTipOffset + ")");
