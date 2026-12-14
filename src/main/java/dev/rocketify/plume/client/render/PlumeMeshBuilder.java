@@ -58,8 +58,10 @@ public final class PlumeMeshBuilder {
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
-    /** Flutter start fraction for non-Plasma plumes on single engines: 3/8 of the plume length. */
-    private static final float RAGING_FLUTTER_START = 0.375f;
+    /** Flutter start fraction for non-Plasma/non-Ion plumes: 2/8 of the plume length (~3rd shock diamond). */
+    private static final float RAGING_FLUTTER_START = 0.25f;
+    /** Overall flutter multiplier applied across all styles except Plasma and Ion. */
+    private static final float OVERALL_FLUTTER_MUL = 1.5f;
     /** Turbulence start for cloud plumes without diamonds (Vent): billowy almost from the nozzle, not a smooth tube. */
     private static final float CLOUD_CHAOS_START = 0.06f;
     private static final float JITTER = 0.20f;
@@ -83,8 +85,6 @@ public final class PlumeMeshBuilder {
     private static final float[] SPLASH_ALPHA = {0.9f, 0.9f, 0.5f, 0f};
     /** Body alpha at which the splash keeps {@link #SPLASH_ALPHA} unscaled (classic 0.9 reference). */
     private static final float SPLASH_REFERENCE_BODY_ALPHA = 0.9f;
-    /** Earliest turbulence onset for massive clusters (~20 engines): 2/8 of the plume length. */
-    private static final float CLUSTER_CHAOS_START = 0.25f;
     /** Target shock-diamond zone floor on massive clusters before merged shear-layer turbulence takes over. */
     private static final double CLUSTER_DIAMOND_ZONE_FLOOR = 0.32;
 
@@ -301,8 +301,8 @@ public final class PlumeMeshBuilder {
         shellTee = null;
         cut = cutLength;
         double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
-        boolean isPlasma = style.diamonds() && !style.powerFlutter();
-        double clusterFactor = isPlasma ? 0.0 : Math.max(0.0, Math.min(1.0, s.clusterTurbulence));
+        boolean isPlasmaOrIon = !style.powerFlutter() && !style.cloudTexture();
+        double clusterFactor = isPlasmaOrIon ? 0.0 : Math.max(0.0, Math.min(1.0, s.clusterTurbulence));
         expansionTan = PlumeMath.expansionTan(expFactor, style.baseExpansionDeg());
         diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
         double effectiveZoneEnd = style.diamondZoneEnd();
@@ -505,29 +505,26 @@ public final class PlumeMeshBuilder {
         jitterKey = (kind == SHELL_SHEATH ? 1 : 0) * MAX_RINGS;
         shellArgb = argb;
         shellU0 = kind == SHELL_STREAK ? LINES_U0 : FLOW_U0;
-        // Per shell tail constants. Plasma is excluded from the 3/8 onset and cluster turbulence scaling.
-        boolean isPlasma = style.diamonds() && !style.powerFlutter();
+        // Per shell tail constants. Plasma and Ion stay smooth/laminar (TAIL_START, 1x flutter);
+        // all other styles start ramping flutter at 2/8 (~3rd shock) with 1.5x overall movement
+        // (Vent stays billowy from CLOUD_CHAOS_START near the nozzle).
+        boolean isPlasmaOrIon = !style.powerFlutter() && !style.cloudTexture();
         float chaosStart;
-        if (isPlasma) {
+        if (isPlasmaOrIon) {
             chaosStart = TAIL_START;
-        } else if (style.diamonds() && style.diamondZoneEnd() < RAGING_FLUTTER_START) {
-            chaosStart = (float) style.diamondZoneEnd();
         } else if (style.cloudTexture() && !style.diamonds()) {
             chaosStart = CLOUD_CHAOS_START;
         } else {
             chaosStart = RAGING_FLUTTER_START;
         }
-        float clusterFactor = isPlasma ? 0f : Math.max(0f, Math.min(1f, shape.clusterTurbulence));
-        if (clusterFactor > 0f && chaosStart > CLUSTER_CHAOS_START) {
-            // Pull turbulence onset smoothly from 3/8 down to 2/8 on larger clusters.
-            chaosStart -= (chaosStart - CLUSTER_CHAOS_START) * clusterFactor;
-        }
+        float clusterFactor = isPlasmaOrIon ? 0f : Math.max(0f, Math.min(1f, shape.clusterTurbulence));
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
-        // Single engines retain baseline max flutter (1x); larger plumes scale up to 3x stronger movement.
-        float clusterFlutterMul = 1f + 2f * clusterFactor;
-        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul * clusterFlutterMul;
-        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * clusterFlutterMul;
+        float overallFlutterMul = isPlasmaOrIon ? 1f : OVERALL_FLUTTER_MUL;
+        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul * overallFlutterMul;
+        // Left prefix of the whip magnitude; gently damped on huge clusters so a wide booster doesn't whip blocks sideways.
+        float whipDamp = clusterFactor > 0f ? 1f / (1f + 0.65f * clusterFactor) : 1f;
+        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * overallFlutterMul * whipDamp;
         for (int k = 0; k < rings; k++) {
             double d = (double) cut * k / (rings - 1);
             float t = (float) (d / shape.length);

@@ -147,7 +147,7 @@ public final class RocketifyPlumeRenderer {
         shape.brightness = cluster.drawnBrightness;
         shape.power = cluster.power;
         shape.maxDiamonds = ClientConfig.MAX_DIAMONDS.get();
-        if (cluster.style != PlumeStyle.PLASMA && cluster.style != PlumeStyle.NONE) {
+        if (cluster.style != PlumeStyle.PLASMA && cluster.style != PlumeStyle.ION && cluster.style != PlumeStyle.NONE) {
             shape.clusterTurbulence = (float) PlumeMath.clusterTurbulenceFactor(
                     cluster.count, cluster.engineEquivalent);
         }

@@ -84,32 +84,32 @@ class PlumeMeshGoldenTest {
 
     @Test
     void traditionalNear() {
-        assertHash(0x25EC2DD931B5FDC5L, shape(PlumeStyle.TRADITIONAL), Lod.NEAR, "traditionalNear");
+        assertHash(0x9D9A99DABFBBC521L, shape(PlumeStyle.TRADITIONAL), Lod.NEAR, "traditionalNear");
     }
 
     @Test
     void rcsNear() {
-        assertHash(0x5BADFCBDB8486F0DL, shape(PlumeStyle.RCS), Lod.NEAR, "rcsNear");
+        assertHash(0x5577AED9F232ED45L, shape(PlumeStyle.RCS), Lod.NEAR, "rcsNear");
     }
 
     @Test
     void ionNear() {
-        assertHash(0xF7FB23C17ED1D861L, shape(PlumeStyle.ION), Lod.NEAR, "ionNear");
+        assertHash(0x2FF5561E8599FBD5L, shape(PlumeStyle.ION), Lod.NEAR, "ionNear");
     }
 
     @Test
     void ventNear() {
-        assertHash(0x6E6D6D9DFDB9130DL, shape(PlumeStyle.VENT), Lod.NEAR, "ventNear");
+        assertHash(0x47539FE5CECC27C9L, shape(PlumeStyle.VENT), Lod.NEAR, "ventNear");
     }
 
     @Test
     void methaloxNear() {
-        assertHash(0xE45AFD3C9622671DL, shape(PlumeStyle.METHALOX), Lod.NEAR, "methaloxNear");
+        assertHash(0x5943FFF056003451L, shape(PlumeStyle.METHALOX), Lod.NEAR, "methaloxNear");
     }
 
     @Test
     void solidNear() {
-        assertHash(0xE314C40E442AC93DL, shape(PlumeStyle.SOLID), Lod.NEAR, "solidNear");
+        assertHash(0xFEA54BA277C35E2DL, shape(PlumeStyle.SOLID), Lod.NEAR, "solidNear");
     }
 
     @Test
@@ -118,17 +118,17 @@ class PlumeMeshGoldenTest {
         s.bendX = 0.6f;
         s.bendZ = 0.8f;
         s.bendAngleRad = 0.5f;
-        assertHash(0x94459DAD697EEC85L, s, Lod.MID, "methaloxMidBent");
+        assertHash(0xEE31A1CF6BE404CDL, s, Lod.MID, "methaloxMidBent");
     }
 
     @Test
     void traditionalNearHit() {
-        assertHash(0x3EBBC6F8EC2F0B4DL, hit(shape(PlumeStyle.TRADITIONAL)), Lod.NEAR, "traditionalNearHit");
+        assertHash(0xD0B6E1F47C98A305L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.NEAR, "traditionalNearHit");
     }
 
     @Test
     void traditionalFarHit() {
-        assertHash(0xF3602DE516986B51L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.FAR, "traditionalFarHit");
+        assertHash(0xDC7996D6E8413749L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.FAR, "traditionalFarHit");
     }
 
     @Test
@@ -147,7 +147,7 @@ class PlumeMeshGoldenTest {
     void methaloxNearHalfPower() {
         PlumeShape s = shape(PlumeStyle.METHALOX);
         s.power = 0.5f;
-        assertHash(0x122EC2BC038ED249L, s, Lod.NEAR, "methaloxNearHalfPower");
+        assertHash(0xCB556576B062DA71L, s, Lod.NEAR, "methaloxNearHalfPower");
     }
 
     @Test
@@ -162,6 +162,6 @@ class PlumeMeshGoldenTest {
     void ventMidLowPower() {
         PlumeShape s = shape(PlumeStyle.VENT);
         s.power = 0.3f;
-        assertHash(0xC493A9C960E2269L, s, Lod.MID, "ventMidLowPower");
+        assertHash(0x6733A2A16E092499L, s, Lod.MID, "ventMidLowPower");
     }
 }

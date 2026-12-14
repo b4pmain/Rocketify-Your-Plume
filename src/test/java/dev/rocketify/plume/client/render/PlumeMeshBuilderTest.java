@@ -401,8 +401,8 @@ class PlumeMeshBuilderTest {
                 double t = -v.y() / 20.0;
                 double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
                 double ratio = v.radial() / unjittered;
-                if (t <= 0.375) {
-                    assertEquals(1, ratio, 1e-4, "no jitter before 3/8");
+                if (t <= 0.7) {
+                    assertEquals(1, ratio, 1e-4, "no jitter before the tail");
                 }
                 assertTrue(ratio >= 0.8 - 1e-4 && ratio <= 1.2 + 1e-4, "tail ratio " + ratio + " at t=" + t);
                 maxDeviation = Math.max(maxDeviation, Math.abs(ratio - 1));
@@ -410,30 +410,48 @@ class PlumeMeshBuilderTest {
         }
         assertTrue(maxDeviation > 0.12, "tail jitter exceeds the old 12%: " + maxDeviation);
 
-        // Big clusters pull onset to 2/8 and boost flutter movement up to 3x on non-Plasma plumes; Plasma stays excluded.
-        PlumeShape bigIon = shape(PlumeStyle.ION, 20, 20);
-        bigIon.clusterTurbulence = 1.0f;
-        double bigMaxDev = 0;
-        boolean jitterBetweenTwoAndThreeEighths = false;
-        for (int window = 0; window < 20; window++) {
-            for (V v : shellSlice(record(bigIon, Lod.NEAR, window * 0.1f + 0.03f).vertices, Lod.NEAR, 0)) {
-                double t = -v.y() / 20.0;
-                double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
-                double dev = Math.abs(v.radial() / unjittered - 1.0);
-                if (t > 0.26 && t < 0.37 && dev > 1e-3) {
-                    jitterBetweenTwoAndThreeEighths = true;
-                }
-                bigMaxDev = Math.max(bigMaxDev, dev);
-            }
+        // Plasma and Ion are excluded from the 2/8 onset, 1.5x boost, and cluster turbulence scaling.
+        for (PlumeStyle excluded : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            PlumeShape base = shape(excluded, 20, 20);
+            PlumeShape big = shape(excluded, 20, 20);
+            big.clusterTurbulence = 1.0f;
+            assertEquals(record(base, Lod.NEAR, 0.4f).vertices, record(big, Lod.NEAR, 0.4f).vertices,
+                    excluded + " is excluded from cluster turbulence scaling");
         }
-        assertTrue(jitterBetweenTwoAndThreeEighths, "clustered plumes start fluttering at 2/8");
-        assertTrue(bigMaxDev > maxDeviation * 2.0, "clustered plumes get ~3x stronger flutter: " + bigMaxDev);
 
-        PlumeShape basePlasma = shape(PlumeStyle.PLASMA, 20, 20);
-        PlumeShape bigPlasma = shape(PlumeStyle.PLASMA, 20, 20);
-        bigPlasma.clusterTurbulence = 1.0f;
-        assertEquals(record(basePlasma, Lod.NEAR, 0.4f).vertices, record(bigPlasma, Lod.NEAR, 0.4f).vertices,
-                "Plasma is excluded from cluster flutter scaling");
+        // Non-Plasma/non-Ion styles (e.g. Methalox) start ramping flutter at 2/8 (~3rd shock) with 1.5x overall
+        // amplitude, while big clusters keep controlled (damped) lateral whip instead of blowing up.
+        PlumeShape methalox = shape(PlumeStyle.METHALOX, 20, 20);
+        PlumeShape bigMethalox = shape(PlumeStyle.METHALOX, 20, 20);
+        bigMethalox.clusterTurbulence = 1.0f;
+        boolean flutterAtThirdShock = false;
+        double singleMaxTipOffset = 0;
+        double clusterMaxTipOffset = 0;
+        for (int window = 0; window < 20; window++) {
+            float time = window * 0.1f + 0.03f;
+            List<V> singleBody = shellSlice(record(methalox, Lod.NEAR, time).vertices, Lod.NEAR, 0);
+            List<V> singleBodyNext = shellSlice(record(methalox, Lod.NEAR, time + 0.05f).vertices, Lod.NEAR, 0);
+            for (int i = 0; i < singleBody.size(); i++) {
+                V v0 = singleBody.get(i);
+                V v1 = singleBodyNext.get(i);
+                double t = -v0.y() / 20.0;
+                double diff = Math.hypot(v0.x() - v1.x(), v0.z() - v1.z());
+                if (t <= 0.25) {
+                    assertEquals(0.0, diff, 1e-5, "Methalox stays steady before 2/8 at t=" + t);
+                } else if (t < 0.37 && diff > 1e-3) {
+                    flutterAtThirdShock = true;
+                }
+            }
+            double[] singleTip = ringCentroid(singleBody, 20.0);
+            double[] clusterTip = ringCentroid(
+                    shellSlice(record(bigMethalox, Lod.NEAR, time).vertices, Lod.NEAR, 0), 20.0);
+            singleMaxTipOffset = Math.max(singleMaxTipOffset, Math.hypot(singleTip[0], singleTip[1]));
+            clusterMaxTipOffset = Math.max(clusterMaxTipOffset, Math.hypot(clusterTip[0], clusterTip[1]));
+        }
+        assertTrue(flutterAtThirdShock, "Methalox starts fluttering right past 2/8 (~3rd shock)");
+        assertTrue(singleMaxTipOffset > 0.1, "Methalox has visible tip whip: " + singleMaxTipOffset);
+        assertTrue(clusterMaxTipOffset < singleMaxTipOffset,
+                "Big cluster lateral whip stays damped (" + clusterMaxTipOffset + " vs " + singleMaxTipOffset + ")");
 
         // Crisp stepped fire at 16/s: fixed within one step window, snaps crisply to the next advected pattern.
         List<V> a = ionBody(1.010f);
