@@ -401,14 +401,39 @@ class PlumeMeshBuilderTest {
                 double t = -v.y() / 20.0;
                 double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
                 double ratio = v.radial() / unjittered;
-                if (t <= 0.7) {
-                    assertEquals(1, ratio, 1e-4, "no jitter before the tail");
+                if (t <= 0.375) {
+                    assertEquals(1, ratio, 1e-4, "no jitter before 3/8");
                 }
                 assertTrue(ratio >= 0.8 - 1e-4 && ratio <= 1.2 + 1e-4, "tail ratio " + ratio + " at t=" + t);
                 maxDeviation = Math.max(maxDeviation, Math.abs(ratio - 1));
             }
         }
         assertTrue(maxDeviation > 0.12, "tail jitter exceeds the old 12%: " + maxDeviation);
+
+        // Big clusters pull onset to 2/8 and boost flutter movement up to 3x on non-Plasma plumes; Plasma stays excluded.
+        PlumeShape bigIon = shape(PlumeStyle.ION, 20, 20);
+        bigIon.clusterTurbulence = 1.0f;
+        double bigMaxDev = 0;
+        boolean jitterBetweenTwoAndThreeEighths = false;
+        for (int window = 0; window < 20; window++) {
+            for (V v : shellSlice(record(bigIon, Lod.NEAR, window * 0.1f + 0.03f).vertices, Lod.NEAR, 0)) {
+                double t = -v.y() / 20.0;
+                double unjittered = 0.4 * PlumeMath.wideningProfile(t, endScale);
+                double dev = Math.abs(v.radial() / unjittered - 1.0);
+                if (t > 0.26 && t < 0.37 && dev > 1e-3) {
+                    jitterBetweenTwoAndThreeEighths = true;
+                }
+                bigMaxDev = Math.max(bigMaxDev, dev);
+            }
+        }
+        assertTrue(jitterBetweenTwoAndThreeEighths, "clustered plumes start fluttering at 2/8");
+        assertTrue(bigMaxDev > maxDeviation * 2.0, "clustered plumes get ~3x stronger flutter: " + bigMaxDev);
+
+        PlumeShape basePlasma = shape(PlumeStyle.PLASMA, 20, 20);
+        PlumeShape bigPlasma = shape(PlumeStyle.PLASMA, 20, 20);
+        bigPlasma.clusterTurbulence = 1.0f;
+        assertEquals(record(basePlasma, Lod.NEAR, 0.4f).vertices, record(bigPlasma, Lod.NEAR, 0.4f).vertices,
+                "Plasma is excluded from cluster flutter scaling");
 
         // Crisp stepped fire at 16/s: fixed within one step window, snaps crisply to the next advected pattern.
         List<V> a = ionBody(1.010f);

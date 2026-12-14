@@ -84,7 +84,7 @@ class PlumeMeshGoldenTest {
 
     @Test
     void traditionalNear() {
-        assertHash(0xE8BB21238DE38DL, shape(PlumeStyle.TRADITIONAL), Lod.NEAR, "traditionalNear");
+        assertHash(0x25EC2DD931B5FDC5L, shape(PlumeStyle.TRADITIONAL), Lod.NEAR, "traditionalNear");
     }
 
     @Test
@@ -94,7 +94,7 @@ class PlumeMeshGoldenTest {
 
     @Test
     void ionNear() {
-        assertHash(0x2FF5561E8599FBD5L, shape(PlumeStyle.ION), Lod.NEAR, "ionNear");
+        assertHash(0xF7FB23C17ED1D861L, shape(PlumeStyle.ION), Lod.NEAR, "ionNear");
     }
 
     @Test
@@ -104,7 +104,7 @@ class PlumeMeshGoldenTest {
 
     @Test
     void methaloxNear() {
-        assertHash(0xB51C4035EA6B7E75L, shape(PlumeStyle.METHALOX), Lod.NEAR, "methaloxNear");
+        assertHash(0xE45AFD3C9622671DL, shape(PlumeStyle.METHALOX), Lod.NEAR, "methaloxNear");
     }
 
     @Test
@@ -118,17 +118,17 @@ class PlumeMeshGoldenTest {
         s.bendX = 0.6f;
         s.bendZ = 0.8f;
         s.bendAngleRad = 0.5f;
-        assertHash(0x5912E47DA1CC005L, s, Lod.MID, "methaloxMidBent");
+        assertHash(0x94459DAD697EEC85L, s, Lod.MID, "methaloxMidBent");
     }
 
     @Test
     void traditionalNearHit() {
-        assertHash(0x6B7A4FDBD8554CD1L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.NEAR, "traditionalNearHit");
+        assertHash(0x3EBBC6F8EC2F0B4DL, hit(shape(PlumeStyle.TRADITIONAL)), Lod.NEAR, "traditionalNearHit");
     }
 
     @Test
     void traditionalFarHit() {
-        assertHash(0xF88896458387CEF9L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.FAR, "traditionalFarHit");
+        assertHash(0xF3602DE516986B51L, hit(shape(PlumeStyle.TRADITIONAL)), Lod.FAR, "traditionalFarHit");
     }
 
     @Test
@@ -147,7 +147,7 @@ class PlumeMeshGoldenTest {
     void methaloxNearHalfPower() {
         PlumeShape s = shape(PlumeStyle.METHALOX);
         s.power = 0.5f;
-        assertHash(0x6E6CBFCED50CC9BDL, s, Lod.NEAR, "methaloxNearHalfPower");
+        assertHash(0x122EC2BC038ED249L, s, Lod.NEAR, "methaloxNearHalfPower");
     }
 
     @Test

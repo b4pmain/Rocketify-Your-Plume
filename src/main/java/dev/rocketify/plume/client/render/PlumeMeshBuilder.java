@@ -58,8 +58,8 @@ public final class PlumeMeshBuilder {
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
-    /** Flutter start fraction for raging liquid plumes (Methalox and Traditional): 5/8 of the plume length. */
-    private static final float RAGING_FLUTTER_START = 0.625f;
+    /** Flutter start fraction for non-Plasma plumes on single engines: 3/8 of the plume length. */
+    private static final float RAGING_FLUTTER_START = 0.375f;
     /** Turbulence start for cloud plumes without diamonds (Vent): billowy almost from the nozzle, not a smooth tube. */
     private static final float CLOUD_CHAOS_START = 0.06f;
     private static final float JITTER = 0.20f;
@@ -301,7 +301,8 @@ public final class PlumeMeshBuilder {
         shellTee = null;
         cut = cutLength;
         double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
-        double clusterFactor = Math.max(0.0, Math.min(1.0, s.clusterTurbulence));
+        boolean isPlasma = style.diamonds() && !style.powerFlutter();
+        double clusterFactor = isPlasma ? 0.0 : Math.max(0.0, Math.min(1.0, s.clusterTurbulence));
         expansionTan = PlumeMath.expansionTan(expFactor, style.baseExpansionDeg());
         diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
         double effectiveZoneEnd = style.diamondZoneEnd();
@@ -504,22 +505,29 @@ public final class PlumeMeshBuilder {
         jitterKey = (kind == SHELL_SHEATH ? 1 : 0) * MAX_RINGS;
         shellArgb = argb;
         shellU0 = kind == SHELL_STREAK ? LINES_U0 : FLOW_U0;
-        // Per shell tail constants.
-        float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
-                ? (float) style.diamondZoneEnd()
-                : (style.cloudTexture() && !style.diamonds() ? CLOUD_CHAOS_START
-                        : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START));
-        float clusterFactor = Math.max(0f, Math.min(1f, shape.clusterTurbulence));
+        // Per shell tail constants. Plasma is excluded from the 3/8 onset and cluster turbulence scaling.
+        boolean isPlasma = style.diamonds() && !style.powerFlutter();
+        float chaosStart;
+        if (isPlasma) {
+            chaosStart = TAIL_START;
+        } else if (style.diamonds() && style.diamondZoneEnd() < RAGING_FLUTTER_START) {
+            chaosStart = (float) style.diamondZoneEnd();
+        } else if (style.cloudTexture() && !style.diamonds()) {
+            chaosStart = CLOUD_CHAOS_START;
+        } else {
+            chaosStart = RAGING_FLUTTER_START;
+        }
+        float clusterFactor = isPlasma ? 0f : Math.max(0f, Math.min(1f, shape.clusterTurbulence));
         if (clusterFactor > 0f && chaosStart > CLUSTER_CHAOS_START) {
-            // Distribute turbulence earlier down the plume (down to 2/8 on giant clusters) without exceeding baseline peak.
+            // Pull turbulence onset smoothly from 3/8 down to 2/8 on larger clusters.
             chaosStart -= (chaosStart - CLUSTER_CHAOS_START) * clusterFactor;
         }
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
-        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
-        // Left prefix of the whip magnitude; gently damped on huge clusters so a wide booster doesn't whip blocks sideways.
-        float whipDamp = clusterFactor > 0f ? 1f / (1f + 0.65f * clusterFactor) : 1f;
-        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * whipDamp;
+        // Single engines retain baseline max flutter (1x); larger plumes scale up to 3x stronger movement.
+        float clusterFlutterMul = 1f + 2f * clusterFactor;
+        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul * clusterFlutterMul;
+        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * clusterFlutterMul;
         for (int k = 0; k < rings; k++) {
             double d = (double) cut * k / (rings - 1);
             float t = (float) (d / shape.length);
