@@ -252,6 +252,34 @@ public final class PlumeMath {
         return length * (1 - startT) * Math.tan(angleRad) / 2;
     }
 
+    /** Reference bend tip angle (60 deg) at which atmospheric bend bloom and tip turbulence reach full strength. */
+    public static final double BEND_EFFECT_REF_ANGLE_RAD = Math.toRadians(60.0);
+    /** Maximum outward cone expansion half-angle (degrees) past the bend point at full atmospheric bend (10 deg full cone). */
+    public static final double BEND_EXPANSION_MAX_HALF_ANGLE_DEG = 5.0;
+    /** Extra turbulence multiplier added at the tip at full atmospheric bend (1x -> 2x). */
+    public static final double BEND_TURBULENCE_MAX_BOOST = 1.0;
+
+    /**
+     * Atmospheric bend effect intensity in [0, 1] for a given bend tip angle and altitude expansion factor:
+     * ramps linearly with bend angle up to {@link #BEND_EFFECT_REF_ANGLE_RAD} and tapers smoothly to 0 in thin
+     * atmosphere / vacuum ({@code 1 - expansionFactor}) as aerodynamic drag drops away.
+     */
+    public static double bendAeroFactor(double bendAngleRad, double expansionFactor) {
+        if (Double.isNaN(bendAngleRad) || !(bendAngleRad > 0)) {
+            return 0;
+        }
+        double angleFactor = clamp(bendAngleRad / BEND_EFFECT_REF_ANGLE_RAD, 0, 1);
+        double atmFactor = 1.0 - (Double.isNaN(expansionFactor) ? 0 : clamp(expansionFactor, 0, 1));
+        return angleFactor * atmFactor;
+    }
+
+    /** Tangent of the aerodynamic bend cone expansion half-angle (0..{@link #BEND_EXPANSION_MAX_HALF_ANGLE_DEG} deg). */
+    public static double bendExpansionTan(double aeroFactor) {
+        double f = Double.isNaN(aeroFactor) ? 0 : clamp(aeroFactor, 0, 1);
+        double deg = BEND_EXPANSION_MAX_HALF_ANGLE_DEG * f;
+        return deg > 0 ? Math.tan(Math.toRadians(deg)) : 0;
+    }
+
     /** Maximum outward expansion half-angle (degrees) at or above max expansion altitude (vacuum). */
     public static final double EXPANSION_MAX_ANGLE_DEG = 45.0;
 

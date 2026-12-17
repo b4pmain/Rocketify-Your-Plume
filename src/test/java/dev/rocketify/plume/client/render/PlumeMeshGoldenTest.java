@@ -118,7 +118,7 @@ class PlumeMeshGoldenTest {
         s.bendX = 0.6f;
         s.bendZ = 0.8f;
         s.bendAngleRad = 0.5f;
-        assertHash(0x3B155E92561A1B95L, s, Lod.MID, "methaloxMidBent");
+        assertHash(0xF695E4E8A6930B61L, s, Lod.MID, "methaloxMidBent");
     }
 
     @Test

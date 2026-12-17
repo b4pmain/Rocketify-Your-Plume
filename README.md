@@ -23,7 +23,7 @@ A NeoForge 1.21.1 mod for **Create Propulsion: Simulated (CPS)** that replaces t
 
 - **Engine Clustering & Multi-Engine Turbulence**: Nearby thrusters pointing the same direction (even across Sable sublevels) merge smoothly over ~0.2 s into a single wider, longer plume. On all styles except Plasma and Ion, flutter runs at **1.5×** strength across the final **5/8ths** of smaller plumes (starting at 3/8 from the nozzle) and expands smoothly to **7/8ths** of the plume length on 20+ engine clusters (starting at 1/8 from the nozzle, with damped lateral whip and sparser, softer shock diamonds).
 - **Altitude Expansion**: Plumes widen smoothly into a 45° bell cone as world altitude climbs (`expansionMinY` → `expansionMaxY`), dissolving shock diamonds in thin atmosphere.
-- **Aerodynamic Bend & Surface Collision**: Plumes bend away from lateral motion (`8`–`45 m/s`), clip against terrain and other Sable ships, and spread into animated flame-tongue or cloudy surface splashes.
+- **Aerodynamic Bend & Surface Collision**: Plumes bend away from lateral motion (`8`–`45 m/s`); on non-Plasma/non-Ion plumes in atmosphere, curvature also blooms the exhaust cone outward from the bend point to the tip (0–5° half-angle / 10° full cone) and intensifies tip turbulence up to **2×** (tapering off at high altitude as air drag fades). Plumes clip against terrain and other Sable ships and spread into animated flame-tongue or cloudy surface splashes.
 - **Crowd & Size-Aware LOD**: Detail scales cleanly by distance, full-power plume size (with hysteresis), and active cluster count.
 
 ### Custom Engine Audio & Sound Physics

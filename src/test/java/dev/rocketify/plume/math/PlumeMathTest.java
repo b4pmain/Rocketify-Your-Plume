@@ -269,4 +269,18 @@ class PlumeMathTest {
         int clustered = PlumeMath.diamondCells(40, 1.0, 40, 16, 0.32, 1.35, t, h, r, a);
         assertTrue(base > clustered && clustered >= 1, "clustered engines get fewer, sparser shock diamonds");
     }
+
+    @Test
+    void bendAeroFactorAndExpansionTaperWithAltitude() {
+        assertEquals(0.0, PlumeMath.bendAeroFactor(0.0, 0.0), 1e-9, "zero bend has zero aero factor");
+        assertEquals(0.0, PlumeMath.bendAeroFactor(Double.NaN, 0.0), 1e-9, "NaN bend safe");
+        assertEquals(1.0, PlumeMath.bendAeroFactor(Math.toRadians(60), 0.0), 1e-9, "full 60 deg bend at sea level");
+        assertEquals(0.5, PlumeMath.bendAeroFactor(Math.toRadians(30), 0.0), 1e-9, "half bend at sea level");
+        assertEquals(0.5, PlumeMath.bendAeroFactor(Math.toRadians(60), 0.5), 1e-9, "mid altitude halves aero drag");
+        assertEquals(0.0, PlumeMath.bendAeroFactor(Math.toRadians(60), 1.0), 1e-9, "vacuum tapers aero drag to 0");
+        assertEquals(0.0, PlumeMath.bendExpansionTan(0.0), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(5.0)), PlumeMath.bendExpansionTan(1.0), 1e-9,
+                "max bend cone half-angle is 5 degrees (10 deg full cone)");
+        assertEquals(Math.tan(Math.toRadians(2.5)), PlumeMath.bendExpansionTan(0.5), 1e-9);
+    }
 }

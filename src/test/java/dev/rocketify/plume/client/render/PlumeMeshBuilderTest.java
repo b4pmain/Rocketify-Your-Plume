@@ -877,6 +877,77 @@ class PlumeMeshBuilderTest {
     }
 
     @Test
+    void bendExpandsConeAndBoostsTipTurbulenceInAtmosphere() {
+        float length = 20f;
+        // Methalox: bent at sea level widens linearly from bendStart (0.25) by 5 deg half-angle and doubles tip whip.
+        PlumeShape straight = shape(PlumeStyle.METHALOX, length, length);
+        PlumeShape bentSea = bent(shape(PlumeStyle.METHALOX, length, length));
+        List<V> sBody = shellSlice(record(straight, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0);
+        List<V> bBody = shellSlice(record(bentSea, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0);
+
+        // Before bendStart (t <= 0.25), rings stay completely unchanged.
+        for (int i = 0; i < sBody.size(); i++) {
+            double t = -sBody.get(i).y() / length;
+            if (t <= PlumeMath.BEND_TAIL_START) {
+                assertEquals(sBody.get(i), bBody.get(i), "ring before bend point unchanged at t=" + t);
+            }
+        }
+        // At the tip (t = 1), mean ring radius around the ring centroid expands by ~15 * tan(5 deg) (~1.31 blocks).
+        double straightTipR = ringMeanRadius(sBody, length);
+        double bentTipR = ringMeanRadius(bBody, length);
+        double expectedExtra = length * (1.0 - PlumeMath.BEND_TAIL_START) * Math.tan(Math.toRadians(5.0));
+        assertTrue(bentTipR > straightTipR + expectedExtra * 0.65,
+                "bent sea-level Methalox tip widens significantly: " + bentTipR + " vs " + straightTipR);
+
+        // Tip whip grows up to ~2x at full atmospheric bend compared to straight.
+        double straightMaxWhip = 0, bentMaxWhip = 0;
+        double tipShift = PlumeMath.bendTipOffset(length, PlumeMath.BEND_TAIL_START, BEND_ANGLE);
+        for (int w = 0; w < 20; w++) {
+            float time = w * 0.1f + 0.03f;
+            double[] sc = ringCentroid(shellSlice(record(straight, Lod.NEAR, time).vertices, Lod.NEAR, 0), length);
+            double[] bc = ringCentroid(shellSlice(record(bentSea, Lod.NEAR, time).vertices, Lod.NEAR, 0), length);
+            straightMaxWhip = Math.max(straightMaxWhip, Math.hypot(sc[0], sc[1]));
+            bentMaxWhip = Math.max(bentMaxWhip, Math.hypot(bc[0] - tipShift, bc[1]));
+        }
+        assertEquals(straightMaxWhip * 2.0, bentMaxWhip, 0.15,
+                "full atmospheric bend doubles tip turbulence (" + bentMaxWhip + " vs " + straightMaxWhip + ")");
+
+        // In vacuum (expansionFactor = 1.0), aerodynamic drag tapers off: no extra bend cone expansion or extra whip.
+        PlumeShape vacStraight = shape(PlumeStyle.METHALOX, length, length);
+        vacStraight.expansionFactor = 1.0f;
+        PlumeShape vacBent = bent(shape(PlumeStyle.METHALOX, length, length));
+        vacBent.expansionFactor = 1.0f;
+        assertEquals(
+                ringMeanRadius(shellSlice(record(vacStraight, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length),
+                ringMeanRadius(shellSlice(record(vacBent, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length),
+                1e-3, "vacuum bend tapers aerodynamic cone expansion back to 0");
+
+        // Plasma and Ion remain excluded from bend cone expansion and bend tip turbulence.
+        for (PlumeStyle excluded : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            double rStraight = ringMeanRadius(
+                    shellSlice(record(shape(excluded, length, length), Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length);
+            double rBent = ringMeanRadius(
+                    shellSlice(record(bent(shape(excluded, length, length)), Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length);
+            assertEquals(rStraight, rBent, 1e-4, excluded + " excluded from bend cone expansion");
+        }
+    }
+
+    /** Mean distance from the ring centroid on the ring at distance {@code d}. */
+    private static double ringMeanRadius(List<V> shell, double d) {
+        double[] c = ringCentroid(shell, d);
+        double sum = 0;
+        int n = 0;
+        for (V v : shell) {
+            if (Math.abs(-v.y() - d) < 1e-4) {
+                sum += Math.hypot(v.x() - c[0], v.z() - c[1]);
+                n++;
+            }
+        }
+        assertTrue(n > 0, "no ring at d=" + d);
+        return sum / n;
+    }
+
+    @Test
     void lodForDistanceToleratesSwappedThresholds() {
         assertEquals(Lod.NEAR, Lod.forDistance(10, 48, 128));
         assertEquals(Lod.MID, Lod.forDistance(64, 48, 128));

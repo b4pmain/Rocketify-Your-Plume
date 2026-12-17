@@ -128,6 +128,8 @@ public final class PlumeMeshBuilder {
     /** Whether the ring lies in the chaotic tail (t past the chaos start); {@link #ringRamp} is read only there. */
     private final boolean[] ringTail = new boolean[MAX_RINGS];
     private final float[] ringRamp = new float[MAX_RINGS];
+    /** Per-ring aerodynamic bend turbulence multiplier (1 when unbent or before bendStart, up to 2 at full bent tip). */
+    private final float[] ringTurbMul = new float[MAX_RINGS];
     /** Lateral tip flutter per ring; 0 where the ring has none (it is added either way, as in 0.6.6). */
     private final float[] ringWhipX = new float[MAX_RINGS];
     private final float[] ringWhipZ = new float[MAX_RINGS];
@@ -184,6 +186,10 @@ public final class PlumeMeshBuilder {
     private double bendTip;
     private double bendDirX;
     private double bendDirZ;
+    /** Atmospheric bend intensity in [0, 1] (0 for Plasma/Ion, hit plumes, unbent plumes, or vacuum). */
+    private double bendAeroFactor;
+    /** Tangent of bend-driven cone expansion half-angle (0..5 deg) past {@link #bendStart}. */
+    private double bendExpansionTan;
     private double expansionTan;
     private double diamondExpansionFade;
     // Per-shell state, set by shell().
@@ -333,7 +339,7 @@ public final class PlumeMeshBuilder {
         jitterS = PlumeMath.smoothNoiseWeight(jitterFrac);
         jitterW0 = 1 - jitterS;
         jitterNorm = PlumeMath.smoothNoiseNorm(jitterW0, jitterS);
-        setUpBend(s);
+        setUpBend(s, isPlasmaOrIon, expFactor);
         return true;
     }
 
@@ -342,7 +348,9 @@ public final class PlumeMeshBuilder {
      * end of the last diamond cell (or {@link PlumeMath#BEND_TAIL_START}); the cells come from {@link #begin} at
      * every Lod, so the bend is the same at every Lod and for the depth hull.
      */
-    private void setUpBend(PlumeShape s) {
+    private void setUpBend(PlumeShape s, boolean isPlasmaOrIon, double expFactor) {
+        bendAeroFactor = 0;
+        bendExpansionTan = 0;
         double dirLength = Math.sqrt((double) s.bendX * s.bendX + (double) s.bendZ * s.bendZ);
         bending = !s.hit && dirLength > 1e-6 && s.bendAngleRad > 0 && s.bendAngleRad < Math.PI / 2;
         if (!bending) {
@@ -353,6 +361,10 @@ public final class PlumeMeshBuilder {
         bendTip = PlumeMath.bendTipOffset(s.length, bendStart, s.bendAngleRad);
         bendDirX = s.bendX / dirLength;
         bendDirZ = s.bendZ / dirLength;
+        if (!isPlasmaOrIon) {
+            bendAeroFactor = PlumeMath.bendAeroFactor(s.bendAngleRad, expFactor);
+            bendExpansionTan = PlumeMath.bendExpansionTan(bendAeroFactor);
+        }
     }
 
     /** Lateral bend offset magnitude at fraction {@code t} of the length; only valid while {@link #bending}. */
@@ -610,6 +622,10 @@ public final class PlumeMeshBuilder {
     /** Per ring tail state: whether the ring is in the chaotic tail, its ramp and its lateral whip. */
     private void ringTail(int k, float t, float chaosStart, float whipPrefix) {
         float whipX = 0f, whipZ = 0f;
+        float bendMul = bendAeroFactor > 0 && t > bendStart
+                ? 1f + (float) (PlumeMath.BEND_TURBULENCE_MAX_BOOST * bendAeroFactor * PlumeMath.bendWeight(t, bendStart))
+                : 1f;
+        ringTurbMul[k] = bendMul;
         boolean tail = t > chaosStart;
         ringTail[k] = tail;
         if (tail) {
@@ -619,7 +635,7 @@ public final class PlumeMeshBuilder {
             if (shape.style.powerFlutter()) {
                 // Violent lateral tip flutter advected downstream, scaled quadratically with power.
                 int adv = k - jitterFrame;
-                float whipMag = whipPrefix * ramp * ramp;
+                float whipMag = whipPrefix * bendMul * ramp * ramp;
                 whipX = whipMag * (2f * jitterHash(shape.seed ^ 0x243F6A88, adv, 1) - 1f);
                 whipZ = whipMag * (2f * jitterHash(shape.seed ^ 0x85A308D3, adv, 2) - 1f);
             }
@@ -669,13 +685,14 @@ public final class PlumeMeshBuilder {
                 continue;
             }
             float ramp = ringRamp[k];
+            float ringAmp = jitterAmp * ringTurbMul[k];
             // Advect turbulence downstream along the plume so flame bursts shoot rapidly toward the tip.
             int adv = k - jitterFrame;
             for (int column = 0; column < segments; column++) {
                 float fine = jitterHash(shape.seed, jitterKey + adv, column);
                 float coarse = jitterHash(shape.seed ^ 0x5BD1E995, jitterKey + (adv >> 1), column >> 1);
                 float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
-                tailJitter[row + column] = Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
+                tailJitter[row + column] = Math.max(0.15f, 1f + ringAmp * ramp * (2f * h - 1f));
                 float noise = jitterHash(~shape.seed, jitterKey + adv, column);
                 tailNoise[row + column] = 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
             }
@@ -995,6 +1012,9 @@ public final class PlumeMeshBuilder {
         }
         if (expansionTan > 0) {
             r += shape.length * expansionTan * PlumeMath.expansionBell(t);
+        }
+        if (bendExpansionTan > 0 && t > bendStart) {
+            r += shape.length * (t - bendStart) * bendExpansionTan;
         }
         if (shape.hit) {
             r *= 1 + FLARE_GAIN * Math.max(0, Math.min(1, (d / cut - FLARE_START) / (1 - FLARE_START)));
