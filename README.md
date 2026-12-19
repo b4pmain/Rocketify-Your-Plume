@@ -1,5 +1,7 @@
 # Rocketify Plume (v1.0.0)
 
+![Rocketify Plume Hero Banner](docs/assets/hero-banner.jpg)
+
 A NeoForge 1.21.1 mod for **Create Propulsion: Simulated (CPS)** that replaces thruster exhaust with shader-compatible procedural rocket plumes, physically inspired engine audio, and integrated exhaust-impingement physics (NewtonThree).
 
 ---
@@ -113,6 +115,10 @@ Synced automatically to clients on login and live on file reload.
 - **Sable**: `2.0.6+`
 - **Create**: `6.0.6+`
 - **Optional**: Iris, Sodium, SSRD, Distant Horizons (none are required; compatibility hooks activate automatically when present).
+
+## AI Usage Disclosure
+
+This mod was created with the assistance of AI tools (for code generation, debugging, documentation, and testing infrastructure). Every feature, visual tweak, audio pass, and release build was reviewed and tested in-game by the author (**itsRobby8158**).
 
 ## Building from Source
 
