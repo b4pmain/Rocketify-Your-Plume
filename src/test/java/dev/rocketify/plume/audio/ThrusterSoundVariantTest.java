@@ -21,14 +21,48 @@ class ThrusterSoundVariantTest {
         assertEquals(ThrusterSoundVariant.SOLID_1, ThrusterSoundVariant.defaultForStyle(PlumeStyle.SOLID));
         assertEquals(ThrusterSoundVariant.ION_1, ThrusterSoundVariant.defaultForStyle(PlumeStyle.ION));
         assertEquals(ThrusterSoundVariant.VENT_1, ThrusterSoundVariant.defaultForStyle(PlumeStyle.VENT));
-        assertNull(ThrusterSoundVariant.defaultForStyle(PlumeStyle.NONE));
+        assertEquals(ThrusterSoundVariant.NONE, ThrusterSoundVariant.defaultForStyle(PlumeStyle.NONE));
+        assertNull(ThrusterSoundVariant.defaultForStyle(null));
     }
 
     @Test
     void cycleWrapsBothDirections() {
-        assertEquals(ThrusterSoundVariant.METHALOX_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, 1));
-        assertEquals(ThrusterSoundVariant.VENT_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, -1));
-        assertEquals(ThrusterSoundVariant.AUTO, ThrusterSoundVariant.cycle(ThrusterSoundVariant.VENT_1, 1));
+        assertEquals(ThrusterSoundVariant.PLASMA_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, 1));
+        assertEquals(ThrusterSoundVariant.NONE, ThrusterSoundVariant.cycle(ThrusterSoundVariant.AUTO, -1));
+        assertEquals(ThrusterSoundVariant.AUTO, ThrusterSoundVariant.cycle(ThrusterSoundVariant.NONE, 1));
+        assertEquals(ThrusterSoundVariant.NONE, ThrusterSoundVariant.cycle(ThrusterSoundVariant.VENT_1, 1));
+        assertEquals(ThrusterSoundVariant.METHALOX_1, ThrusterSoundVariant.cycle(ThrusterSoundVariant.PLASMA_1, 1));
+    }
+
+    @Test
+    void pickerOrderMatchesPlumePickerSlotForSlot() {
+        ThrusterSoundVariant[] sounds = ThrusterSoundVariant.pickerOrder();
+        PlumeStyle[] styles = PlumeStyle.pickerOrder();
+        assertEquals(styles.length + 1, sounds.length);
+        for (int i = 0; i < styles.length; i++) {
+            assertEquals(styles[i], sounds[i].category(), "slot " + i);
+        }
+        assertEquals(ThrusterSoundVariant.AUTO, sounds[sounds.length - 1]);
+        for (int i = 0; i < sounds.length; i++) {
+            assertEquals(i, sounds[i].pickerIndex());
+        }
+    }
+
+    @Test
+    void onlyNoneIsSilent() {
+        for (ThrusterSoundVariant v : ThrusterSoundVariant.values()) {
+            assertEquals(v == ThrusterSoundVariant.NONE, v.silent(), v.name());
+        }
+    }
+
+    @Test
+    void persistedOrdinalsNeverMove() {
+        // Saved thrusters and network packets store ordinals; the picker order must not change them.
+        String[] expected = {"AUTO", "METHALOX_1", "RCS_1", "TRADITIONAL_1", "PLASMA_1", "SOLID_1", "ION_1", "VENT_1",
+                "NONE"};
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], ThrusterSoundVariant.byId(i).name());
+        }
     }
 
     @Test

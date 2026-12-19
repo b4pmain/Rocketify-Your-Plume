@@ -32,8 +32,10 @@ public final class PlumeShape {
     public float bendX, bendZ;
     /** Tip angle of the bend off the axis, in radians: the maximum angle times the strength. */
     public float bendAngleRad;
-    /** Altitude expansion factor in [0, 1]: 0 at sea level, 1 at vacuum (60 deg outward diameter expansion). */
+    /** Altitude expansion factor in [0, 1]: 0 at sea level, 1 at vacuum (45 deg outward diameter expansion). */
     public float expansionFactor;
+    /** Cluster/multiblock turbulence factor in [0, 1]: 0 = single 1x1 baseline, 1 = giant cluster (~20 engines). */
+    public float clusterTurbulence;
 
     public PlumeShape() {
         reset();
@@ -58,6 +60,7 @@ public final class PlumeShape {
         bendZ = 0;
         bendAngleRad = 0;
         expansionFactor = 0;
+        clusterTurbulence = 0;
         return this;
     }
 }

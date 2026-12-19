@@ -44,3 +44,10 @@ repo/
 
 # Stray log output from dev runs
 /logs/
+
+# Local source assets (do not commit / do not copy)
+/Engine Assets (Do Not Copy)/
+/EngSFX + Tex/
+
+# Internal project context / planning markdowns
+/docs/superpowers/

@@ -4,20 +4,25 @@ import java.util.function.Predicate;
 
 /**
  * Fixed-capacity per-thruster hit storage. Filled by the sampler (server tick), read by the
- * force applier (physics substep) without allocation. No Minecraft/Sable dependencies.
+ * force applier (physics substep) without allocation. Each hit stores both its target-local hit
+ * point and its world-space unit push direction (axial for cone hits, radial for collision-disk hits).
  */
 public final class PlumeCache<T> {
-    public static final int CAPACITY = 32;
+    public static final int CAPACITY = 48;
 
     @FunctionalInterface
     public interface HitConsumer<T> {
-        void accept(T target, double lx, double ly, double lz, double weight);
+        void accept(T target, double lx, double ly, double lz,
+                    double dirX, double dirY, double dirZ, double weight);
     }
 
     private final Object[] targets = new Object[CAPACITY];
     private final double[] lx = new double[CAPACITY];
     private final double[] ly = new double[CAPACITY];
     private final double[] lz = new double[CAPACITY];
+    private final double[] dirX = new double[CAPACITY];
+    private final double[] dirY = new double[CAPACITY];
+    private final double[] dirZ = new double[CAPACITY];
     private final double[] weight = new double[CAPACITY];
     private int count;
 
@@ -34,13 +39,21 @@ public final class PlumeCache<T> {
         count = 0;
     }
 
-    /** Ignored when full. */
+    /** Adds a hit using the thruster's default exhaust direction (stored as zero vector). Ignored when full. */
     public void add(T target, double x, double y, double z, double w) {
+        add(target, x, y, z, 0.0, 0.0, 0.0, w);
+    }
+
+    /** Adds a hit with an explicit world-space unit push direction. Ignored when full. */
+    public void add(T target, double x, double y, double z, double dx, double dy, double dz, double w) {
         if (count >= CAPACITY) return;
         targets[count] = target;
         lx[count] = x;
         ly[count] = y;
         lz[count] = z;
+        dirX[count] = dx;
+        dirY[count] = dy;
+        dirZ[count] = dz;
         weight[count] = w;
         count++;
     }
@@ -50,21 +63,13 @@ public final class PlumeCache<T> {
         return (T) targets[i];
     }
 
-    public double lx(int i) {
-        return lx[i];
-    }
-
-    public double ly(int i) {
-        return ly[i];
-    }
-
-    public double lz(int i) {
-        return lz[i];
-    }
-
-    public double weight(int i) {
-        return weight[i];
-    }
+    public double lx(int i) { return lx[i]; }
+    public double ly(int i) { return ly[i]; }
+    public double lz(int i) { return lz[i]; }
+    public double dirX(int i) { return dirX[i]; }
+    public double dirY(int i) { return dirY[i]; }
+    public double dirZ(int i) { return dirZ[i]; }
+    public double weight(int i) { return weight[i]; }
 
     /** Visits non-removed hits. Allocation-free; pass cached lambda instances. */
     @SuppressWarnings("unchecked")
@@ -72,7 +77,7 @@ public final class PlumeCache<T> {
         for (int i = 0; i < count; i++) {
             T t = (T) targets[i];
             if (removed.test(t)) continue;
-            c.accept(t, lx[i], ly[i], lz[i], weight[i]);
+            c.accept(t, lx[i], ly[i], lz[i], dirX[i], dirY[i], dirZ[i], weight[i]);
         }
     }
 }

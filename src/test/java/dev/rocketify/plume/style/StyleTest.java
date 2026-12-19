@@ -112,7 +112,7 @@ class StyleTest {
     @Test
     void peakFactor() {
         assertEquals(1.4, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.PLASMA)), 1e-9);
-        assertEquals(2.5, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.VENT)), 1e-9);
+        assertEquals(1.0, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.VENT)), 1e-9); // cone-shaped now (3 deg opening)
         assertEquals(2.0, StyleTable.peakRadiusFactor(StyleTable.of(PlumeStyle.ION)), 1e-9);
     }
 
@@ -155,6 +155,24 @@ class StyleTest {
                 "Traditional oxidizer streaks are more intense");
         assertTrue(methalox.axialGradient(), "Methalox has Raptor 3 axial gradient");
         assertFalse(plasma.axialGradient(), "Plasma keeps classic v0.4.0 look");
+    }
+
+    @Test
+    void daylightVisibilityAndMethaloxOrangeSplash() {
+        StyleParams plasma = StyleTable.of(PlumeStyle.PLASMA);
+        StyleParams methalox = StyleTable.of(PlumeStyle.METHALOX);
+        StyleParams trad = StyleTable.of(PlumeStyle.TRADITIONAL);
+        StyleParams solid = StyleTable.of(PlumeStyle.SOLID);
+        assertEquals(0.585f, plasma.bodyAlpha(), 1e-5f);
+        assertEquals(0.585f, methalox.bodyAlpha(), 1e-5f);
+        assertEquals(0.6175f, trad.bodyAlpha(), 1e-5f);
+        assertEquals(0.95f, solid.bodyAlpha(), 1e-5f);
+        assertEquals(0xA6, (plasma.diamondArgb() >>> 24) & 0xFF);
+        assertEquals(0xA6, (methalox.diamondArgb() >>> 24) & 0xFF);
+        assertEquals(0xA6, (trad.diamondArgb() >>> 24) & 0xFF);
+        assertEquals(0xFF, (solid.diamondArgb() >>> 24) & 0xFF);
+        assertEquals(0xFFFF7A18, methalox.splashArgb(), "Methalox collision splash is vibrant orange burn");
+        assertEquals(0, plasma.splashArgb());
     }
 
     @Test

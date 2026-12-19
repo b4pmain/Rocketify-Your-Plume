@@ -43,14 +43,36 @@ class NewtonPlumeTest {
     }
 
     @Test
-    void cacheAndSchedulerBudget() {
+    void splashDiskMathComputesRadiusHeightFalloffAndRadialDirection() {
+        assertEquals(1.0 + 10.0 * 0.35, NewtonPlumeMath.splashRadius(1.0, 10.0, 0.35, 24.0), 1e-9);
+        assertEquals(24.0, NewtonPlumeMath.splashRadius(1.0, 200.0, 0.35, 24.0), 1e-9);
+        assertEquals(1.5, NewtonPlumeMath.splashDiskHeight(0.5), 1e-9);
+        assertEquals(6.0, NewtonPlumeMath.splashDiskHeight(10.0), 1e-9);
+
+        assertEquals(1.0, NewtonPlumeMath.splashFalloff(0.0, 0.0, 20.0, 10.0, 2.0), 1e-9);
+        assertEquals(0.0625, NewtonPlumeMath.splashFalloff(10.0, 5.0, 20.0, 10.0, 2.0), 1e-9);
+        assertEquals(0.0, NewtonPlumeMath.splashFalloff(10.0, 10.0, 20.0, 10.0, 2.0), 1e-9);
+
+        double[] out = new double[3];
+        NewtonPlumeMath.splashRadialDirection(1, 0, 0, 0, 0, 1, 0, 1, 0, 0.0, 0.2, out);
+        assertEquals(1.0, Math.sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]), 1e-9);
+        assertTrue(out[0] > 0.95 && out[1] > 0.15, "pushes radially outward with slight upward billow lift");
+    }
+
+    @Test
+    void cacheStoresPerHitDirectionAndSchedulerBudget() {
         PlumeCache<String> cache = new PlumeCache<>();
-        cache.add("a", 1, 2, 3, 0.5);
-        cache.add("b", 4, 5, 6, 0.25);
+        cache.add("a", 1, 2, 3, 0, -1, 0, 0.5);
+        cache.add("b", 4, 5, 6, 1, 0.2, 0, 0.25);
         assertEquals(2, cache.count());
+        double[] capturedDirX = {0};
         int[] visited = {0};
-        cache.forEachLive("a"::equals, (t, x, y, z, w) -> visited[0]++);
+        cache.forEachLive("a"::equals, (t, x, y, z, dx, dy, dz, w) -> {
+            visited[0]++;
+            capturedDirX[0] = dx;
+        });
         assertEquals(1, visited[0]);
+        assertEquals(1.0, capturedDirX[0], 1e-9);
         cache.clear();
         assertEquals(0, cache.count());
 

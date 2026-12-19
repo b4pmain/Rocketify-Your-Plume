@@ -1,11 +1,12 @@
 package dev.rocketify.plume.client;
 
 import dev.rocketify.plume.RocketifyPlume;
+import dev.rocketify.plume.client.audio.LoopStartOffsets;
 import dev.rocketify.plume.client.cluster.PlumeRegistries;
 import dev.rocketify.plume.client.cluster.PlumeTracking;
 import dev.rocketify.plume.client.collision.RayBudget;
-import dev.rocketify.plume.client.picker.AudioPickerOverlay;
-import dev.rocketify.plume.client.picker.StylePickerOverlay;
+import dev.rocketify.plume.client.picker.PickerKeys;
+import dev.rocketify.plume.client.picker.Pickers;
 import dev.rocketify.plume.client.render.RocketifyPlumeRenderer;
 import dev.rocketify.plume.compat.IrisCompat;
 import dev.rocketify.plume.config.ClientConfig;
@@ -54,17 +55,19 @@ public final class RocketifyPlumeClient {
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onLoggingOut);
         NeoForge.EVENT_BUS.addListener(RocketifyPlumeClient::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(DebugConeRenderer::onRenderLevelStage);
-        NeoForge.EVENT_BUS.addListener(StylePickerOverlay::onScroll);
-        NeoForge.EVENT_BUS.addListener(AudioPickerOverlay::onScroll);
+        NeoForge.EVENT_BUS.addListener(LoopStartOffsets::onPlaySoundSource);
+        NeoForge.EVENT_BUS.addListener(Pickers.STYLE::onScroll);
+        NeoForge.EVENT_BUS.addListener(Pickers.AUDIO::onScroll);
         modBus.addListener(RocketifyPlumeClient::onRegisterGuiLayers);
+        modBus.addListener(PickerKeys::register);
         modBus.addListener(RocketifyPlumeClient::onConfigReload);
         // Server values pushed mid-session (override toggled, lengths changed) rebuild the plumes like a reload.
         SyncedServerValues.setChangeListener(RocketifyPlumeClient::clearRegistryOnClientThread);
     }
 
     private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
-        event.registerAbove(VanillaGuiLayers.HOTBAR, StylePickerOverlay.LAYER_ID, StylePickerOverlay::render);
-        event.registerAbove(VanillaGuiLayers.HOTBAR, AudioPickerOverlay.LAYER_ID, AudioPickerOverlay::render);
+        event.registerAbove(VanillaGuiLayers.HOTBAR, Pickers.STYLE.layerId(), Pickers.STYLE::render);
+        event.registerAbove(VanillaGuiLayers.HOTBAR, Pickers.AUDIO.layerId(), Pickers.AUDIO::render);
     }
 
     /** Refills the global collision ray budget before this tick's cluster hooks spend it. */

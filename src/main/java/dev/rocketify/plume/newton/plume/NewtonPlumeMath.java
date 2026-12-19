@@ -76,4 +76,49 @@ public final class NewtonPlumeMath {
         out6[4] = az * ux - ax * uz;
         out6[5] = ax * uy - ay * ux;
     }
+
+    /** Outer radius of the collision splash disk/cylinder at a hit, matching the visual splash spread rule. */
+    public static double splashRadius(double hitRadius, double remainingLength, double spread, double maxRadius) {
+        if (!(maxRadius > 0.0)) return 0.0;
+        double r = hitRadius + Math.max(0.0, remainingLength) * Math.max(0.0, spread);
+        return Math.max(hitRadius, Math.min(maxRadius, r));
+    }
+
+    /** Height (thickness off the impact surface) of the collision splash cylinder. */
+    public static double splashDiskHeight(double hitRadius) {
+        return Math.max(1.5, Math.min(6.0, hitRadius * 1.5));
+    }
+
+    /**
+     * Combined falloff for a radial collision-disk hit: remaining jet energy at impact times radial decay across
+     * the disk, using the same exponent {@code k} as the direct cone.
+     */
+    public static double splashFalloff(double hitDist, double radialDist, double length, double splashRadius, double k) {
+        if (!(length > 0.0) || !(splashRadius > 0.0)) return 0.0;
+        return falloff(hitDist, length, k) * falloff(radialDist, splashRadius, k);
+    }
+
+    /**
+     * Unit radial push direction in the impact plane {@code (u, v)} plus slight upward billow lift along
+     * {@code (nx, ny, nz)}, written into {@code out3}. Allocation-free.
+     */
+    public static void splashRadialDirection(double ux, double uy, double uz,
+                                             double vx, double vy, double vz,
+                                             double nx, double ny, double nz,
+                                             double angleRad, double billowLift, double[] out3) {
+        double c = Math.cos(angleRad);
+        double s = Math.sin(angleRad);
+        double dx = ux * c + vx * s + nx * billowLift;
+        double dy = uy * c + vy * s + ny * billowLift;
+        double dz = uz * c + vz * s + nz * billowLift;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len > 1e-9) {
+            dx /= len;
+            dy /= len;
+            dz /= len;
+        }
+        out3[0] = dx;
+        out3[1] = dy;
+        out3[2] = dz;
+    }
 }

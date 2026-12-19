@@ -27,6 +27,19 @@ import org.jetbrains.annotations.Nullable;
  * {@link PlumeRegistries} holds the client instance.
  */
 public final class PlumeRegistry {
+    /**
+     * Where a tracked source is in its life. {@code WAITING -> ACTIVE <-> FADING}; a source leaves the registry when
+     * it dies, switches to style NONE, goes inactive while still {@code WAITING}, or runs out its fade.
+     */
+    public enum Lifecycle {
+        /** Tracked but never active yet; going inactive drops it at once (no fade for a plume never shown). */
+        WAITING,
+        /** Emitting: power follows the source. */
+        ACTIVE,
+        /** Went inactive after being active: power falls linearly from the last active power over the hold. */
+        FADING
+    }
+
     /** Runs for every cluster on every tick, after the optional rebuild. */
     @FunctionalInterface
     public interface ClusterHook {
@@ -176,6 +189,13 @@ public final class PlumeRegistry {
             return null;
         }
         return clusters[entry.clusterIndex];
+    }
+
+    /** The source's lifecycle state, or null when it is not tracked. For debugging, tests and tools. */
+    @Nullable
+    public Lifecycle lifecycleOf(PlumeSource source) {
+        Entry entry = bySource.get(source);
+        return entry == null ? null : entry.lifecycle;
     }
 
     public boolean isLeader(PlumeSource source) {
@@ -619,8 +639,8 @@ public final class PlumeRegistry {
         float fade = 1f;
         /** The last active power, kept for the fade. */
         private float heldPower;
-        private boolean everActive;
-        private boolean fading;
+        Lifecycle lifecycle = Lifecycle.WAITING;
+        /** Ticks left in the fade; meaningful only while {@link Lifecycle#FADING}. */
         private int remaining;
         /** False until the first sample; that sample has no history, so it also serves as the previous one. */
         private boolean sampled;
@@ -659,21 +679,20 @@ public final class PlumeRegistry {
             if (source.active()) {
                 float p = source.power();
                 heldPower = p > 0f ? Math.min(p, 1f) : 0f;
-                everActive = true;
-                fading = false;
+                lifecycle = Lifecycle.ACTIVE;
                 fade = 1f;
                 power = heldPower;
                 return true;
             }
-            if (!everActive || fadeTicks <= 0) {
+            if (lifecycle == Lifecycle.WAITING || fadeTicks <= 0) {
                 return false;
             }
             // RCS transitions 3x faster than main engines.
             int hold = source.style() == PlumeStyle.RCS ? Math.max(1, Math.round(fadeTicks / 3f)) : fadeTicks;
-            if (fading) {
+            if (lifecycle == Lifecycle.FADING) {
                 remaining--;
             } else {
-                fading = true;
+                lifecycle = Lifecycle.FADING;
                 remaining = hold;
             }
             if (remaining <= 0) {

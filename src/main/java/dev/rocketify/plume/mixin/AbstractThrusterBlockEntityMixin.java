@@ -2,6 +2,7 @@ package dev.rocketify.plume.mixin;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
 import dev.rocketify.plume.RocketifyPlume;
+import dev.rocketify.plume.audio.SoundTravelDelay;
 import dev.rocketify.plume.audio.ThrusterSoundVariant;
 import dev.rocketify.plume.config.ServerConfig;
 import dev.rocketify.plume.newton.plume.PlumeCache;
@@ -28,7 +29,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and server ticks to the integrated NewtonThree {@link PlumeSampler}.
  */
 @Mixin(value = AbstractThrusterBlockEntity.class, remap = false)
-public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyleHolder, PlumeCacheHolder {
+public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyleHolder, PlumeCacheHolder,
+        SoundTravelDelay.Holder {
     @Unique
     private static final String ROCKETIFY$KEY = "RocketifyStyle";
     @Unique
@@ -69,6 +71,24 @@ public abstract class AbstractThrusterBlockEntityMixin implements RocketifyStyle
     @Override
     public PlumeCache<ServerSubLevel> rocketify$newtonCache() {
         return rocketify$newtonCache;
+    }
+
+    /** Client-only in practice: created on the first sound tick, never on the server. */
+    @Unique
+    private SoundTravelDelay rocketify$soundDelay;
+
+    @Override
+    public SoundTravelDelay rocketify$soundDelay() {
+        if (rocketify$soundDelay == null) {
+            rocketify$soundDelay = new SoundTravelDelay();
+        }
+        return rocketify$soundDelay;
+    }
+
+    @Override
+    @Nullable
+    public SoundTravelDelay rocketify$existingSoundDelay() {
+        return rocketify$soundDelay;
     }
 
     @Inject(method = "write", at = @At("TAIL"))

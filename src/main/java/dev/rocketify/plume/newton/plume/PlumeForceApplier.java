@@ -13,8 +13,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.joml.Vector3d;
 
 /**
- * Applies a thruster's plume push to the sublevels in its {@link PlumeCache}. Called once per
- * thruster per Sable physics substep, right where CPS queues the thruster's own impulse.
+ * Applies a thruster's plume push (direct exhaust cone + radial collision-disk hits) to the sublevels in its
+ * {@link PlumeCache}. Called once per thruster per Sable physics substep, allocation-free on the hot path.
  */
 public final class PlumeForceApplier {
     private static final ResourceKey<Level> SPACE_DIMENSION =
@@ -27,6 +27,7 @@ public final class PlumeForceApplier {
     private static ServerSubLevel curSource;
     private static double curJ;
     private static final Vector3d PUSH = new Vector3d();
+    private static final Vector3d HIT_DIR = new Vector3d();
     private static final Vector3d IMP = new Vector3d();
     private static final Vector3d POINT = new Vector3d();
 
@@ -58,10 +59,16 @@ public final class PlumeForceApplier {
         }
     }
 
-    private static void applyHit(ServerSubLevel target, double lx, double ly, double lz, double weight) {
+    private static void applyHit(ServerSubLevel target, double lx, double ly, double lz,
+                                 double dirX, double dirY, double dirZ, double weight) {
         if (target == curSource) return;
 
-        Vector3d imp = target.logicalPose().transformNormalInverse(IMP.set(PUSH));
+        // Use the hit's explicit world-space push direction (axial for cone, radial for collision disk);
+        // fall back to the exhaust axis PUSH when zero.
+        Vector3d worldDir = (dirX != 0.0 || dirY != 0.0 || dirZ != 0.0)
+                ? HIT_DIR.set(dirX, dirY, dirZ)
+                : PUSH;
+        Vector3d imp = target.logicalPose().transformNormalInverse(IMP.set(worldDir));
         double len = imp.length();
         if (!(len > 0.0) || !Double.isFinite(len)) return;
         imp.mul(curJ * weight / len);

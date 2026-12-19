@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/** Client-to-server selection of the audio variant stored on the player's held "Rocket-tify your Thruster" tool. */
+/** Client-to-server selection of the audio variant stored on the player's held "Thruster Sound Tuner" tool. */
 public record SelectAudioPayload(ThrusterSoundVariant variant) implements CustomPacketPayload {
     public static final Type<SelectAudioPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(RocketifyPlume.MOD_ID, "select_audio"));

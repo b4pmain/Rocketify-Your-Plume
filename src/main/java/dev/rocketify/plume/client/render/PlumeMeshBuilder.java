@@ -58,8 +58,14 @@ public final class PlumeMeshBuilder {
     private static final double FLARE_START = 0.85;
     private static final double FLARE_GAIN = 0.6;
     private static final float TAIL_START = 0.7f;
-    /** Flutter start fraction for raging liquid plumes (Methalox and Traditional): 5/8 of the plume length. */
-    private static final float RAGING_FLUTTER_START = 0.625f;
+    /** Flutter start fraction for smaller non-Plasma/non-Ion plumes: 3/8 from nozzle (5/8 of plume length flutters). */
+    private static final float RAGING_FLUTTER_START = 0.375f;
+    /** Earliest flutter start for large clusters (20+ engines): 1/8 from nozzle (7/8 of plume length flutters). */
+    private static final float CLUSTER_CHAOS_START = 0.125f;
+    /** Overall flutter multiplier applied across all styles except Plasma and Ion. */
+    private static final float OVERALL_FLUTTER_MUL = 1.5f;
+    /** Turbulence start for cloud plumes without diamonds (Vent): billowy almost from the nozzle, not a smooth tube. */
+    private static final float CLOUD_CHAOS_START = 0.06f;
     private static final float JITTER = 0.20f;
     /**
      * Tail flutter, whip and splash step rates (Hz, faster on raging styles). Uses crisp stepped hashes advected
@@ -79,8 +85,10 @@ public final class PlumeMeshBuilder {
     private static final float FRINGE_BLEND = 0.3f;
     /** Splash alpha at radii {0, r_cut, 0.6·S, S}, before the per-style scale. */
     private static final float[] SPLASH_ALPHA = {0.9f, 0.9f, 0.5f, 0f};
-    /** Body alpha at which the splash keeps {@link #SPLASH_ALPHA} unscaled (Plasma's body alpha). */
-    private static final float SPLASH_REFERENCE_BODY_ALPHA = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
+    /** Body alpha at which the splash keeps {@link #SPLASH_ALPHA} unscaled (classic 0.9 reference). */
+    private static final float SPLASH_REFERENCE_BODY_ALPHA = 0.9f;
+    /** Target shock-diamond zone floor on massive clusters before merged shear-layer turbulence takes over. */
+    private static final double CLUSTER_DIAMOND_ZONE_FLOOR = 0.32;
 
     /** Stacked layers of the nozzle glow. */
     private static final int GLOW_LAYERS = 3;
@@ -120,6 +128,8 @@ public final class PlumeMeshBuilder {
     /** Whether the ring lies in the chaotic tail (t past the chaos start); {@link #ringRamp} is read only there. */
     private final boolean[] ringTail = new boolean[MAX_RINGS];
     private final float[] ringRamp = new float[MAX_RINGS];
+    /** Per-ring aerodynamic bend turbulence multiplier (1 when unbent or before bendStart, up to 2 at full bent tip). */
+    private final float[] ringTurbMul = new float[MAX_RINGS];
     /** Lateral tip flutter per ring; 0 where the ring has none (it is added either way, as in 0.6.6). */
     private final float[] ringWhipX = new float[MAX_RINGS];
     private final float[] ringWhipZ = new float[MAX_RINGS];
@@ -176,6 +186,10 @@ public final class PlumeMeshBuilder {
     private double bendTip;
     private double bendDirX;
     private double bendDirZ;
+    /** Atmospheric bend intensity in [0, 1] (0 for Plasma/Ion, hit plumes, unbent plumes, or vacuum). */
+    private double bendAeroFactor;
+    /** Tangent of bend-driven cone expansion half-angle (0..5 deg) past {@link #bendStart}. */
+    private double bendExpansionTan;
     private double expansionTan;
     private double diamondExpansionFade;
     // Per-shell state, set by shell().
@@ -295,15 +309,25 @@ public final class PlumeMeshBuilder {
         shellTee = null;
         cut = cutLength;
         double expFactor = Math.max(0.0, Math.min(1.0, s.expansionFactor));
+        boolean isPlasmaOrIon = !style.powerFlutter() && !style.cloudTexture();
+        double clusterFactor = isPlasmaOrIon ? 0.0 : Math.max(0.0, Math.min(1.0, s.clusterTurbulence));
         expansionTan = PlumeMath.expansionTan(expFactor, style.baseExpansionDeg());
         diamondExpansionFade = expFactor > 0 ? PlumeMath.expansionDiamondFade(expFactor) : 1.0;
-        diamondCount = style.diamonds() && diamondExpansionFade > 1e-3
+        double effectiveZoneEnd = style.diamondZoneEnd();
+        double spacingMul = 1.0;
+        if (clusterFactor > 0.0) {
+            double targetZone = Math.min(effectiveZoneEnd, CLUSTER_DIAMOND_ZONE_FLOOR);
+            effectiveZoneEnd = effectiveZoneEnd - (effectiveZoneEnd - targetZone) * clusterFactor;
+            spacingMul = 1.0 + 0.35 * clusterFactor;
+        }
+        double diamondAlphaMul = diamondExpansionFade * (1.0 - 0.35 * clusterFactor);
+        diamondCount = style.diamonds() && diamondAlphaMul > 1e-3
                 ? PlumeMath.diamondCells(s.length, s.baseRadius, cutLength, clamp(s.maxDiamonds, 0, MAX_DIAMONDS),
-                        style.diamondZoneEnd(), diamondT, diamondHalfT, diamondRadius, diamondAlpha)
+                        effectiveZoneEnd, spacingMul, diamondT, diamondHalfT, diamondRadius, diamondAlpha)
                 : 0;
-        if (diamondExpansionFade < 1.0) {
+        if (diamondAlphaMul < 1.0) {
             for (int i = 0; i < diamondCount; i++) {
-                diamondAlpha[i] *= diamondExpansionFade;
+                diamondAlpha[i] *= diamondAlphaMul;
             }
         }
         pinchCount = style.profile() == ProfileKind.DIAMOND_WAIST ? diamondCount : 0;
@@ -315,7 +339,7 @@ public final class PlumeMeshBuilder {
         jitterS = PlumeMath.smoothNoiseWeight(jitterFrac);
         jitterW0 = 1 - jitterS;
         jitterNorm = PlumeMath.smoothNoiseNorm(jitterW0, jitterS);
-        setUpBend(s);
+        setUpBend(s, isPlasmaOrIon, expFactor);
         return true;
     }
 
@@ -324,7 +348,9 @@ public final class PlumeMeshBuilder {
      * end of the last diamond cell (or {@link PlumeMath#BEND_TAIL_START}); the cells come from {@link #begin} at
      * every Lod, so the bend is the same at every Lod and for the depth hull.
      */
-    private void setUpBend(PlumeShape s) {
+    private void setUpBend(PlumeShape s, boolean isPlasmaOrIon, double expFactor) {
+        bendAeroFactor = 0;
+        bendExpansionTan = 0;
         double dirLength = Math.sqrt((double) s.bendX * s.bendX + (double) s.bendZ * s.bendZ);
         bending = !s.hit && dirLength > 1e-6 && s.bendAngleRad > 0 && s.bendAngleRad < Math.PI / 2;
         if (!bending) {
@@ -335,6 +361,10 @@ public final class PlumeMeshBuilder {
         bendTip = PlumeMath.bendTipOffset(s.length, bendStart, s.bendAngleRad);
         bendDirX = s.bendX / dirLength;
         bendDirZ = s.bendZ / dirLength;
+        if (!isPlasmaOrIon) {
+            bendAeroFactor = PlumeMath.bendAeroFactor(s.bendAngleRad, expFactor);
+            bendExpansionTan = PlumeMath.bendExpansionTan(bendAeroFactor);
+        }
     }
 
     /** Lateral bend offset magnitude at fraction {@code t} of the length; only valid while {@link #bending}. */
@@ -424,9 +454,11 @@ public final class PlumeMeshBuilder {
         return style.nozzleGlow() && !invisible(255, Math.min(1f, shape.brightness));
     }
 
-    /** Softer splashes for faint styles (Ion, Vent): scaled by bodyAlpha relative to Plasma, capped at 1. */
+    /** Softer splashes for faint styles (Ion, Vent); styles with an explicit burn splash stay full strength. */
     private float splashAlphaScale() {
-        float splashScale = Math.min(1f, shape.style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
+        float splashScale = shape.style.splashArgb() != 0
+                ? 1f
+                : Math.min(1f, shape.style.bodyAlpha() / SPLASH_REFERENCE_BODY_ALPHA);
         return splashScale * shape.brightness;
     }
 
@@ -435,18 +467,35 @@ public final class PlumeMeshBuilder {
             return false;
         }
         StyleParams style = shape.style;
-        int argb = style.bodyArgb();
+        int argb = splashBaseArgb(style);
         int maxByte = Math.max(argb >>> 24, Math.max(hotCoreArgb(style, argb) >>> 24, outerFireArgb(style, argb) >>> 24));
         // SPLASH_ALPHA[0] is its largest entry.
         return !invisible(maxByte, SPLASH_ALPHA[0] * splashAlphaScale());
     }
 
+    private static int splashBaseArgb(StyleParams style) {
+        if (style.splashArgb() != 0) {
+            return style.splashArgb();
+        }
+        return style.cloudTexture() && style.axialGradient() ? style.tailArgb() : style.bodyArgb();
+    }
+
     private static int hotCoreArgb(StyleParams style, int argb) {
-        return style.diamondArgb() != 0 ? lerpArgb(argb, style.diamondArgb(), 0.45f) : argb;
+        if (style.splashArgb() != 0) {
+            return 0xFFFFE6A0;
+        }
+        return style.diamondArgb() != 0
+                ? lerpArgb(argb, 0xFF000000 | (style.diamondArgb() & 0xFFFFFF), 0.45f)
+                : argb;
     }
 
     private static int outerFireArgb(StyleParams style, int argb) {
-        return style.fringeArgb() != 0 ? lerpArgb(argb, style.fringeArgb(), 0.4f) : argb;
+        if (style.splashArgb() != 0) {
+            return 0xFFFF4A10;
+        }
+        return style.fringeArgb() != 0
+                ? lerpArgb(argb, 0xFF000000 | (style.fringeArgb() & 0xFFFFFF), 0.4f)
+                : argb;
     }
 
     /**
@@ -470,15 +519,30 @@ public final class PlumeMeshBuilder {
         jitterKey = (kind == SHELL_SHEATH ? 1 : 0) * MAX_RINGS;
         shellArgb = argb;
         shellU0 = kind == SHELL_STREAK ? LINES_U0 : FLOW_U0;
-        // Per shell tail constants.
-        float chaosStart = style.diamonds() && style.diamondZoneEnd() < 0.5
-                ? (float) style.diamondZoneEnd()
-                : (style.powerFlutter() ? RAGING_FLUTTER_START : TAIL_START);
+        // Per shell tail constants. Plasma and Ion stay smooth/laminar (TAIL_START, 1x flutter);
+        // all other styles flutter across 5/8 of length on smaller plumes (starting at 3/8 from nozzle) and
+        // smoothly pull onset to 1/8 (7/8 of length fluttering) on 20+ engine clusters, keeping 1.5x strength
+        // (Vent stays billowy from CLOUD_CHAOS_START near the nozzle).
+        boolean isPlasmaOrIon = !style.powerFlutter() && !style.cloudTexture();
+        float chaosStart;
+        if (isPlasmaOrIon) {
+            chaosStart = TAIL_START;
+        } else if (style.cloudTexture() && !style.diamonds()) {
+            chaosStart = CLOUD_CHAOS_START;
+        } else {
+            chaosStart = RAGING_FLUTTER_START;
+        }
+        float clusterFactor = isPlasmaOrIon ? 0f : Math.max(0f, Math.min(1f, shape.clusterTurbulence));
+        if (clusterFactor > 0f && chaosStart > CLUSTER_CHAOS_START) {
+            chaosStart -= (chaosStart - CLUSTER_CHAOS_START) * clusterFactor;
+        }
         float powerClamped = Math.max(0f, Math.min(1f, shape.power));
         float powerFlutterMul = style.powerFlutter() ? (0.35f + 0.65f * powerClamped * powerClamped) : 1f;
-        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul;
-        // Left prefix of the whip magnitude; the ring multiplies it by ramp twice, in the 0.6.6 order.
-        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul;
+        float overallFlutterMul = isPlasmaOrIon ? 1f : OVERALL_FLUTTER_MUL;
+        shellJitterAmp = JITTER * style.tailChaos() * powerFlutterMul * overallFlutterMul;
+        // Left prefix of the whip magnitude; gently damped on huge clusters so a wide booster doesn't whip blocks sideways.
+        float whipDamp = clusterFactor > 0f ? 1f / (1f + 0.65f * clusterFactor) : 1f;
+        float whipPrefix = shape.baseRadius * 0.45f * style.tailChaos() * powerFlutterMul * overallFlutterMul * whipDamp;
         for (int k = 0; k < rings; k++) {
             double d = (double) cut * k / (rings - 1);
             float t = (float) (d / shape.length);
@@ -487,7 +551,7 @@ public final class PlumeMeshBuilder {
             ringRadius[k] = (float) (radiusMul * bodyRadius(d));
             ringHalfD[k] = (float) (d / 2);
             // Streaks flow at the exact same speed as the mesh noise.
-            ringV[k] = ringHalfD[k] - scroll;
+            ringV[k] = ringHalfD[k] / style.flowStretch() - scroll;
             float axialAlpha;
             float fade;
             if (style.nozzleAlphaScale() < 1f) {
@@ -558,6 +622,10 @@ public final class PlumeMeshBuilder {
     /** Per ring tail state: whether the ring is in the chaotic tail, its ramp and its lateral whip. */
     private void ringTail(int k, float t, float chaosStart, float whipPrefix) {
         float whipX = 0f, whipZ = 0f;
+        float bendMul = bendAeroFactor > 0 && t > bendStart
+                ? 1f + (float) (PlumeMath.BEND_TURBULENCE_MAX_BOOST * bendAeroFactor * PlumeMath.bendWeight(t, bendStart))
+                : 1f;
+        ringTurbMul[k] = bendMul;
         boolean tail = t > chaosStart;
         ringTail[k] = tail;
         if (tail) {
@@ -567,7 +635,7 @@ public final class PlumeMeshBuilder {
             if (shape.style.powerFlutter()) {
                 // Violent lateral tip flutter advected downstream, scaled quadratically with power.
                 int adv = k - jitterFrame;
-                float whipMag = whipPrefix * ramp * ramp;
+                float whipMag = whipPrefix * bendMul * ramp * ramp;
                 whipX = whipMag * (2f * jitterHash(shape.seed ^ 0x243F6A88, adv, 1) - 1f);
                 whipZ = whipMag * (2f * jitterHash(shape.seed ^ 0x85A308D3, adv, 2) - 1f);
             }
@@ -617,13 +685,14 @@ public final class PlumeMeshBuilder {
                 continue;
             }
             float ramp = ringRamp[k];
+            float ringAmp = jitterAmp * ringTurbMul[k];
             // Advect turbulence downstream along the plume so flame bursts shoot rapidly toward the tip.
             int adv = k - jitterFrame;
             for (int column = 0; column < segments; column++) {
                 float fine = jitterHash(shape.seed, jitterKey + adv, column);
                 float coarse = jitterHash(shape.seed ^ 0x5BD1E995, jitterKey + (adv >> 1), column >> 1);
                 float h = JITTER_FINE * fine + (1f - JITTER_FINE) * coarse; // in [0, 1)
-                tailJitter[row + column] = Math.max(0.15f, 1f + jitterAmp * ramp * (2f * h - 1f));
+                tailJitter[row + column] = Math.max(0.15f, 1f + ringAmp * ramp * (2f * h - 1f));
                 float noise = jitterHash(~shape.seed, jitterKey + adv, column);
                 tailNoise[row + column] = 1f - ramp * (1f - TAIL_ALPHA_MIN) * (1f - noise);
             }
@@ -761,9 +830,7 @@ public final class PlumeMeshBuilder {
     }
 
     private int splash(Lod lod) {
-        int argb = shape.style.cloudTexture() && shape.style.axialGradient()
-                ? shape.style.tailArgb()
-                : shape.style.bodyArgb();
+        int argb = splashBaseArgb(shape.style);
         float alphaScale = splashAlphaScale();
         double nx = shape.nx;
         double ny = shape.ny;
@@ -865,7 +932,7 @@ public final class PlumeMeshBuilder {
         float y = (float) (-cut + c * ay + s * by + lift * ny);
         float z = (float) (c * az + s * bz + lift * nz);
         float u = FLOW_U0 + U_SPAN * j / segments;
-        float v = radius / 2 - scroll;
+        float v = radius / 2 / shape.style.flowStretch() - scroll;
         sink.vertex(x, y, z, argb, u, v);
         if (depthSink != null) {
             depthSink.vertex(x, y, z, argb, u, v);
@@ -945,6 +1012,9 @@ public final class PlumeMeshBuilder {
         }
         if (expansionTan > 0) {
             r += shape.length * expansionTan * PlumeMath.expansionBell(t);
+        }
+        if (bendExpansionTan > 0 && t > bendStart) {
+            r += shape.length * (t - bendStart) * bendExpansionTan;
         }
         if (shape.hit) {
             r *= 1 + FLARE_GAIN * Math.max(0, Math.min(1, (d / cut - FLARE_START) / (1 - FLARE_START)));

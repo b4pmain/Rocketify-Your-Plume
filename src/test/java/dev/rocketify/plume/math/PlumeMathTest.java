@@ -249,4 +249,38 @@ class PlumeMathTest {
         double sdHalf = Math.sqrt(sqHalf / n - (sumHalf / n) * (sumHalf / n));
         assertEquals(sd0, sdHalf, 0.1 * sd0, "spread at frac 0.5 vs frac 0");
     }
+
+    @Test
+    void clusterTurbulenceScalesFromBaselineToGiantCluster() {
+        assertEquals(0.0, PlumeMath.clusterTurbulenceFactor(1, 1.0), 1e-9, "single 1x1 stays at baseline");
+        double mb2 = PlumeMath.clusterTurbulenceFactor(1, 4.0);
+        double mb3 = PlumeMath.clusterTurbulenceFactor(1, 9.0);
+        double c4 = PlumeMath.clusterTurbulenceFactor(4, 4.0);
+        double c20 = PlumeMath.clusterTurbulenceFactor(20, 20.0);
+        assertTrue(mb2 > 0.1 && mb2 < mb3, "2x2 multiblock shifts slightly");
+        assertTrue(mb3 < c4 && c4 < c20, "3x3 multiblock < 4-engine cluster < 20-engine cluster");
+        assertEquals(1.0, c20, 1e-9, "20-engine cluster reaches full turbulence factor");
+    }
+
+    @Test
+    void widerDiamondSpacingReducesCount() {
+        double[] t = new double[16], h = new double[16], r = new double[16], a = new double[16];
+        int base = PlumeMath.diamondCells(40, 1.0, 40, 16, PlumeMath.DIAMOND_ZONE_END, 1.0, t, h, r, a);
+        int clustered = PlumeMath.diamondCells(40, 1.0, 40, 16, 0.32, 1.35, t, h, r, a);
+        assertTrue(base > clustered && clustered >= 1, "clustered engines get fewer, sparser shock diamonds");
+    }
+
+    @Test
+    void bendAeroFactorAndExpansionTaperWithAltitude() {
+        assertEquals(0.0, PlumeMath.bendAeroFactor(0.0, 0.0), 1e-9, "zero bend has zero aero factor");
+        assertEquals(0.0, PlumeMath.bendAeroFactor(Double.NaN, 0.0), 1e-9, "NaN bend safe");
+        assertEquals(1.0, PlumeMath.bendAeroFactor(Math.toRadians(60), 0.0), 1e-9, "full 60 deg bend at sea level");
+        assertEquals(0.5, PlumeMath.bendAeroFactor(Math.toRadians(30), 0.0), 1e-9, "half bend at sea level");
+        assertEquals(0.5, PlumeMath.bendAeroFactor(Math.toRadians(60), 0.5), 1e-9, "mid altitude halves aero drag");
+        assertEquals(0.0, PlumeMath.bendAeroFactor(Math.toRadians(60), 1.0), 1e-9, "vacuum tapers aero drag to 0");
+        assertEquals(0.0, PlumeMath.bendExpansionTan(0.0), 1e-9);
+        assertEquals(Math.tan(Math.toRadians(5.0)), PlumeMath.bendExpansionTan(1.0), 1e-9,
+                "max bend cone half-angle is 5 degrees (10 deg full cone)");
+        assertEquals(Math.tan(Math.toRadians(2.5)), PlumeMath.bendExpansionTan(0.5), 1e-9);
+    }
 }

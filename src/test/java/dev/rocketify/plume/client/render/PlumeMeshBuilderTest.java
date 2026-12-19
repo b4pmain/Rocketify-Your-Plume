@@ -170,16 +170,20 @@ class PlumeMeshBuilderTest {
 
     @Test
     void splashAlphaScalesWithBodyAlpha() {
-        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / Plasma's bodyAlpha): Plasma keeps 0.9.
+        // Splash alpha is 0.9 x brightness x min(1, bodyAlpha / 0.9f); Solid (0.95) and Methalox (explicit orange burn) keep 0.9.
+        float ref = 0.9f;
         float plasma = StyleTable.of(PlumeStyle.PLASMA).bodyAlpha();
+        float trad = StyleTable.of(PlumeStyle.TRADITIONAL).bodyAlpha();
         float ion = StyleTable.of(PlumeStyle.ION).bodyAlpha();
         float vent = StyleTable.of(PlumeStyle.VENT).bodyAlpha();
-        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.PLASMA));
-        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.TRADITIONAL), "capped at Plasma's alpha");
-        assertEquals(Math.round(255 * 0.9f * ion / plasma), innerSplashAlpha(PlumeStyle.ION));
-        assertEquals(Math.round(255 * 0.9f * vent / plasma), innerSplashAlpha(PlumeStyle.VENT));
-        assertTrue(innerSplashAlpha(PlumeStyle.ION) < innerSplashAlpha(PlumeStyle.PLASMA));
-        assertTrue(innerSplashAlpha(PlumeStyle.VENT) < innerSplashAlpha(PlumeStyle.PLASMA));
+        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.SOLID), "Solid stays capped at 0.9");
+        assertEquals(Math.round(255 * 0.9f), innerSplashAlpha(PlumeStyle.METHALOX), "Methalox orange burn stays full strength");
+        assertEquals(Math.round(255 * 0.9f * plasma / ref), innerSplashAlpha(PlumeStyle.PLASMA));
+        assertEquals(Math.round(255 * 0.9f * trad / ref), innerSplashAlpha(PlumeStyle.TRADITIONAL));
+        assertEquals(Math.round(255 * 0.9f * ion / ref), innerSplashAlpha(PlumeStyle.ION));
+        assertEquals(Math.round(255 * 0.9f * vent / ref), innerSplashAlpha(PlumeStyle.VENT));
+        assertTrue(innerSplashAlpha(PlumeStyle.ION) < innerSplashAlpha(PlumeStyle.SOLID));
+        assertTrue(innerSplashAlpha(PlumeStyle.VENT) < innerSplashAlpha(PlumeStyle.SOLID));
     }
 
     @Test
@@ -405,6 +409,63 @@ class PlumeMeshBuilderTest {
             }
         }
         assertTrue(maxDeviation > 0.12, "tail jitter exceeds the old 12%: " + maxDeviation);
+
+        // Plasma and Ion are excluded from the 2/8 onset, 1.5x boost, and cluster turbulence scaling.
+        for (PlumeStyle excluded : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            PlumeShape base = shape(excluded, 20, 20);
+            PlumeShape big = shape(excluded, 20, 20);
+            big.clusterTurbulence = 1.0f;
+            assertEquals(record(base, Lod.NEAR, 0.4f).vertices, record(big, Lod.NEAR, 0.4f).vertices,
+                    excluded + " is excluded from cluster turbulence scaling");
+        }
+
+        // Non-Plasma/non-Ion styles (e.g. Methalox) flutter across 5/8 of length on smaller plumes (starting at 3/8)
+        // and across 7/8 on 20+ clusters (starting at 1/8), while keeping 1.5x strength and damped lateral whip.
+        PlumeShape methalox = shape(PlumeStyle.METHALOX, 20, 20);
+        PlumeShape bigMethalox = shape(PlumeStyle.METHALOX, 20, 20);
+        bigMethalox.clusterTurbulence = 1.0f;
+        boolean singleFlutterPastThreeEighths = false;
+        boolean clusterFlutterPastOneEighth = false;
+        double singleMaxTipOffset = 0;
+        double clusterMaxTipOffset = 0;
+        for (int window = 0; window < 20; window++) {
+            float time = window * 0.1f + 0.03f;
+            List<V> singleBody = shellSlice(record(methalox, Lod.NEAR, time).vertices, Lod.NEAR, 0);
+            List<V> singleBodyNext = shellSlice(record(methalox, Lod.NEAR, time + 0.05f).vertices, Lod.NEAR, 0);
+            for (int i = 0; i < singleBody.size(); i++) {
+                V v0 = singleBody.get(i);
+                V v1 = singleBodyNext.get(i);
+                double t = -v0.y() / 20.0;
+                double diff = Math.hypot(v0.x() - v1.x(), v0.z() - v1.z());
+                if (t <= 0.375) {
+                    assertEquals(0.0, diff, 1e-5, "Single Methalox stays steady before 3/8 at t=" + t);
+                } else if (t < 0.5 && diff > 1e-3) {
+                    singleFlutterPastThreeEighths = true;
+                }
+            }
+            List<V> clusterBody = shellSlice(record(bigMethalox, Lod.NEAR, time).vertices, Lod.NEAR, 0);
+            List<V> clusterBodyNext = shellSlice(record(bigMethalox, Lod.NEAR, time + 0.05f).vertices, Lod.NEAR, 0);
+            for (int i = 0; i < clusterBody.size(); i++) {
+                V v0 = clusterBody.get(i);
+                V v1 = clusterBodyNext.get(i);
+                double t = -v0.y() / 20.0;
+                double diff = Math.hypot(v0.x() - v1.x(), v0.z() - v1.z());
+                if (t <= 0.125) {
+                    assertEquals(0.0, diff, 1e-5, "Clustered Methalox stays steady before 1/8 at t=" + t);
+                } else if (t < 0.25 && diff > 1e-3) {
+                    clusterFlutterPastOneEighth = true;
+                }
+            }
+            double[] singleTip = ringCentroid(singleBody, 20.0);
+            double[] clusterTip = ringCentroid(clusterBody, 20.0);
+            singleMaxTipOffset = Math.max(singleMaxTipOffset, Math.hypot(singleTip[0], singleTip[1]));
+            clusterMaxTipOffset = Math.max(clusterMaxTipOffset, Math.hypot(clusterTip[0], clusterTip[1]));
+        }
+        assertTrue(singleFlutterPastThreeEighths, "Single Methalox flutters across final 5/8 (past 3/8)");
+        assertTrue(clusterFlutterPastOneEighth, "20+ cluster Methalox flutters across final 7/8 (past 1/8)");
+        assertTrue(singleMaxTipOffset > 0.1, "Methalox has visible tip whip: " + singleMaxTipOffset);
+        assertTrue(clusterMaxTipOffset < singleMaxTipOffset,
+                "Big cluster lateral whip stays damped (" + clusterMaxTipOffset + " vs " + singleMaxTipOffset + ")");
 
         // Crisp stepped fire at 16/s: fixed within one step window, snaps crisply to the next advected pattern.
         List<V> a = ionBody(1.010f);
@@ -813,6 +874,77 @@ class PlumeMeshBuilderTest {
         double maxSeaR = seaBody.stream().mapToDouble(V::radial).max().orElse(0);
         double maxVacR = vacBody.stream().mapToDouble(V::radial).max().orElse(0);
         assertTrue(maxVacR > maxSeaR * 10, "vacuum diameter expands dramatically: " + maxVacR + " vs " + maxSeaR);
+    }
+
+    @Test
+    void bendExpandsConeAndBoostsTipTurbulenceInAtmosphere() {
+        float length = 20f;
+        // Methalox: bent at sea level widens linearly from bendStart (0.25) by 5 deg half-angle and doubles tip whip.
+        PlumeShape straight = shape(PlumeStyle.METHALOX, length, length);
+        PlumeShape bentSea = bent(shape(PlumeStyle.METHALOX, length, length));
+        List<V> sBody = shellSlice(record(straight, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0);
+        List<V> bBody = shellSlice(record(bentSea, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0);
+
+        // Before bendStart (t <= 0.25), rings stay completely unchanged.
+        for (int i = 0; i < sBody.size(); i++) {
+            double t = -sBody.get(i).y() / length;
+            if (t <= PlumeMath.BEND_TAIL_START) {
+                assertEquals(sBody.get(i), bBody.get(i), "ring before bend point unchanged at t=" + t);
+            }
+        }
+        // At the tip (t = 1), mean ring radius around the ring centroid expands by ~15 * tan(5 deg) (~1.31 blocks).
+        double straightTipR = ringMeanRadius(sBody, length);
+        double bentTipR = ringMeanRadius(bBody, length);
+        double expectedExtra = length * (1.0 - PlumeMath.BEND_TAIL_START) * Math.tan(Math.toRadians(5.0));
+        assertTrue(bentTipR > straightTipR + expectedExtra * 0.65,
+                "bent sea-level Methalox tip widens significantly: " + bentTipR + " vs " + straightTipR);
+
+        // Tip whip grows up to ~2x at full atmospheric bend compared to straight.
+        double straightMaxWhip = 0, bentMaxWhip = 0;
+        double tipShift = PlumeMath.bendTipOffset(length, PlumeMath.BEND_TAIL_START, BEND_ANGLE);
+        for (int w = 0; w < 20; w++) {
+            float time = w * 0.1f + 0.03f;
+            double[] sc = ringCentroid(shellSlice(record(straight, Lod.NEAR, time).vertices, Lod.NEAR, 0), length);
+            double[] bc = ringCentroid(shellSlice(record(bentSea, Lod.NEAR, time).vertices, Lod.NEAR, 0), length);
+            straightMaxWhip = Math.max(straightMaxWhip, Math.hypot(sc[0], sc[1]));
+            bentMaxWhip = Math.max(bentMaxWhip, Math.hypot(bc[0] - tipShift, bc[1]));
+        }
+        assertEquals(straightMaxWhip * 2.0, bentMaxWhip, 0.15,
+                "full atmospheric bend doubles tip turbulence (" + bentMaxWhip + " vs " + straightMaxWhip + ")");
+
+        // In vacuum (expansionFactor = 1.0), aerodynamic drag tapers off: no extra bend cone expansion or extra whip.
+        PlumeShape vacStraight = shape(PlumeStyle.METHALOX, length, length);
+        vacStraight.expansionFactor = 1.0f;
+        PlumeShape vacBent = bent(shape(PlumeStyle.METHALOX, length, length));
+        vacBent.expansionFactor = 1.0f;
+        assertEquals(
+                ringMeanRadius(shellSlice(record(vacStraight, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length),
+                ringMeanRadius(shellSlice(record(vacBent, Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length),
+                1e-3, "vacuum bend tapers aerodynamic cone expansion back to 0");
+
+        // Plasma and Ion remain excluded from bend cone expansion and bend tip turbulence.
+        for (PlumeStyle excluded : new PlumeStyle[] {PlumeStyle.PLASMA, PlumeStyle.ION}) {
+            double rStraight = ringMeanRadius(
+                    shellSlice(record(shape(excluded, length, length), Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length);
+            double rBent = ringMeanRadius(
+                    shellSlice(record(bent(shape(excluded, length, length)), Lod.NEAR, 2.3f).vertices, Lod.NEAR, 0), length);
+            assertEquals(rStraight, rBent, 1e-4, excluded + " excluded from bend cone expansion");
+        }
+    }
+
+    /** Mean distance from the ring centroid on the ring at distance {@code d}. */
+    private static double ringMeanRadius(List<V> shell, double d) {
+        double[] c = ringCentroid(shell, d);
+        double sum = 0;
+        int n = 0;
+        for (V v : shell) {
+            if (Math.abs(-v.y() - d) < 1e-4) {
+                sum += Math.hypot(v.x() - c[0], v.z() - c[1]);
+                n++;
+            }
+        }
+        assertTrue(n > 0, "no ring at d=" + d);
+        return sum / n;
     }
 
     @Test

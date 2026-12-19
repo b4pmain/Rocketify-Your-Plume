@@ -13,7 +13,11 @@
     "client.LiquidVectorThrusterRendererMixin",
     "client.ThrusterRendererViewMixin",
     "client.ThrusterLoopSoundControllerMixin",
-    "client.ThrusterSoundStateMixin"
+    "client.ThrusterSoundStateMixin",
+    "client.MovingThrusterSoundMixin",
+    "client.SoundManagerAccessor",
+    "client.SoundEngineAccessor",
+    "client.ChannelAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

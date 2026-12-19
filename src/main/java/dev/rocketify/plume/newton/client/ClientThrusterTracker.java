@@ -1,14 +1,19 @@
 package dev.rocketify.plume.newton.client;
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
+import dev.ryanhcode.sable.Sable;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.WeakHashMap;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-/** Weak set of client-side thruster block entities, for the NewtonThree debug cone renderer. */
+/**
+ * Weak set of client-side thruster block entities, for the NewtonThree debug cone & collision-disk gizmo renderer.
+ * Projects thruster positions out of Sable sublevels so ship-mounted thrusters are never rejected as plot-space far.
+ */
 public final class ClientThrusterTracker {
-    public static final double MAX_DISTANCE = 64.0;
+    public static final double MAX_DISTANCE = 256.0;
     private static final double MAX_DISTANCE_SQ = MAX_DISTANCE * MAX_DISTANCE;
 
     private static final WeakHashMap<AbstractThrusterBlockEntity, Boolean> MEMBERS = new WeakHashMap<>();
@@ -47,6 +52,9 @@ public final class ClientThrusterTracker {
     }
 
     private static boolean tooFar(AbstractThrusterBlockEntity be, Vec3 camera) {
-        return be.getBlockPos().distToCenterSqr(camera.x, camera.y, camera.z) > MAX_DISTANCE_SQ;
+        Level level = be.getLevel();
+        if (level == null) return true;
+        Vec3 worldPos = Sable.HELPER.projectOutOfSubLevel(level, Vec3.atCenterOf(be.getBlockPos()));
+        return worldPos.distanceToSqr(camera) > MAX_DISTANCE_SQ;
     }
 }
