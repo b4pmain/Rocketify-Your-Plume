@@ -43,13 +43,13 @@ public final class ClientConfig {
                 .comment("Maximum distance, in blocks, at which plumes are rendered. Thruster renderers' view distance is raised",
                         "to match while the override is on. Block entities still only exist inside loaded chunks or",
                         "sublevels, so plumes beyond that range cannot render.")
-                .defineInRange("maxRenderDistance", 16384, 16, 16384);
+                .defineInRange("maxRenderDistance", 16384, 16, 65536);
         LOD_NEAR = b
                 .comment("Level-of-detail near threshold, in blocks. Closer than this uses full detail.")
-                .defineInRange("lodNear", 48, 8, 512);
+                .defineInRange("lodNear", 48, 8, 4096);
         LOD_FAR = b
                 .comment("Level-of-detail far threshold, in blocks. Beyond this uses the lowest detail.")
-                .defineInRange("lodFar", 128, 16, 1024);
+                .defineInRange("lodFar", 128, 16, 16384);
         MAX_DIAMONDS = b
                 .comment("Maximum number of shock diamonds drawn per plume.")
                 .defineInRange("maxDiamonds", 8, 0, 32);

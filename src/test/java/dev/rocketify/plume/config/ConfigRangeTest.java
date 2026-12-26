@@ -17,8 +17,18 @@ class ConfigRangeTest {
     @Test
     void renderDistanceRange() {
         assertEquals(16, min(ClientConfig.MAX_RENDER_DISTANCE));
-        assertEquals(16384, max(ClientConfig.MAX_RENDER_DISTANCE));
+        assertEquals(65536, max(ClientConfig.MAX_RENDER_DISTANCE));
         assertEquals(16384, ClientConfig.MAX_RENDER_DISTANCE.getDefault());
+    }
+
+    @Test
+    void lodRanges() {
+        assertEquals(8, min(ClientConfig.LOD_NEAR));
+        assertEquals(4096, max(ClientConfig.LOD_NEAR));
+        assertEquals(48, ClientConfig.LOD_NEAR.getDefault());
+        assertEquals(16, min(ClientConfig.LOD_FAR));
+        assertEquals(16384, max(ClientConfig.LOD_FAR));
+        assertEquals(128, ClientConfig.LOD_FAR.getDefault());
     }
 
     @Test

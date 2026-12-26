@@ -1,4 +1,4 @@
-# Rocketify Plume (v1.0.0)
+# Rocketify Plume (v1.0.1)
 
 ![Rocketify Plume Hero Banner](docs/assets/hero-banner.jpg)
 
@@ -68,8 +68,8 @@ Synced automatically to clients on login and live on file reload.
 | Key | Default | Range | Description |
 | --- | --- | --- | --- |
 | `renderMode` | `BEACON` | `BEACON`, `EYES`, `LIGHTNING` | Vanilla render type used for plume geometry. |
-| `maxRenderDistance` | `16384` | `16` – `16384` | Max thruster render distance in blocks (bounded by loaded chunks/sublevels). |
-| `lodNear` / `lodFar` | `48` / `128` | `8`–`512` / `16`–`1024` | Distance thresholds for mesh LOD transitions. |
+| `maxRenderDistance` | `16384` | `16` – `65536` | Max thruster render distance in blocks (bounded by loaded chunks/sublevels). |
+| `lodNear` / `lodFar` | `48` / `128` | `8`–`4096` / `16`–`16384` | Distance thresholds for mesh LOD transitions. |
 | `maxDiamonds` | `8` | `0` – `32` | Maximum shock diamonds drawn per plume. |
 | `brightness` | `1.0` | `0.0` – `4.0` | Global plume brightness/alpha multiplier. |
 | `clusterRadius` | `1.4` | `0.25` – `8.0` | Merge radius multiplier on thruster width. |
@@ -128,7 +128,7 @@ Requires **Java 21**:
 ./gradlew test build
 ```
 
-Output jar: `build/libs/rocketify-plume-1.0.0.jar`.
+Output jar: `build/libs/rocketify-plume-1.0.1.jar`.
 
 ## Developer Notes
 

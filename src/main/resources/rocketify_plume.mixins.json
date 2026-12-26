@@ -11,6 +11,7 @@
     "client.ThrusterPlumeRendererMixin",
     "client.SafeBlockEntityRendererMixin",
     "client.LiquidVectorThrusterRendererMixin",
+    "client.VectorThrusterRendererMixin",
     "client.ThrusterRendererViewMixin",
     "client.ThrusterLoopSoundControllerMixin",
     "client.ThrusterSoundStateMixin",

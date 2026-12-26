@@ -2,6 +2,16 @@
 
 All notable changes for **Rocketify Plume** are documented here.
 
+## 1.0.1
+
+### Fixes
+- **Vertical vector thrusters**: the nozzle of an up- or down-facing vector thruster now always tilts the same way as its exhaust and plume. CPS 2.x draws the nozzle of up-facing ones mirrored; CPS 1.1.5 was already correct and is unchanged.
+
+### Configuration
+- Raised the `maxRenderDistance` cap from `16384` to `65536` blocks.
+- Raised the `lodNear` cap from `512` to `4096` blocks.
+- Raised the `lodFar` cap from `1024` to `16384` blocks.
+
 ## 1.0.0 — Initial Release
 
 ### Procedural Shader-Compatible Plumes
